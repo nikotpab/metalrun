@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Nunca versionar binarios de Apple ni imagenes de disco
+*.dmg
+*.sparsebundle/
+*.sparseimage
+
+# Logs y estado local
+logs/
+*.log
+.gtamac/
+
+# macOS
+.DS_Store

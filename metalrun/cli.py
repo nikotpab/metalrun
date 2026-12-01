@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 from typing import List, Optional
 
-from metalrun import __version__, doctor, storage
+from metalrun import __version__, doctor, engine, storage
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -46,6 +46,20 @@ def build_parser() -> argparse.ArgumentParser:
 
     st_sub.add_parser("status", help="Muestra el estado del almacenamiento.").set_defaults(
         func=lambda args: storage.status()
+    )
+
+    p_engine = sub.add_parser("engine", help="Gestiona el motor (Wine + D3DMetal).")
+    en_sub = p_engine.add_subparsers(dest="engine_command", required=True)
+    en_sub.add_parser("status", help="Muestra versiones de Wine y D3DMetal.").set_defaults(
+        func=lambda args: engine.status()
+    )
+    p_upd = en_sub.add_parser(
+        "update-d3dmetal", help="Instala D3DMetal desde tu dmg del Game Porting Toolkit (guarda copia)."
+    )
+    p_upd.add_argument("--dmg", metavar="RUTA", help="Ruta al dmg. Por defecto busca en Descargas/Escritorio.")
+    p_upd.set_defaults(func=lambda args: engine.update_d3dmetal(args.dmg))
+    en_sub.add_parser("restore", help="Restaura el D3DMetal original del cask.").set_defaults(
+        func=lambda args: engine.restore()
     )
 
     return parser

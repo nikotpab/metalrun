@@ -47,6 +47,16 @@ if step download; then
   [[ -d $B/tools/$LM_NAME ]] || tar -xJf $LM_TXZ -C $B/tools
 fi
 
+# Parches de metalrun sobre las fuentes de CrossOver (idempotente: se saltan los ya aplicados).
+if [[ -d $SRC ]]; then
+  for p in ${0:A:h}/patches/*.patch(N); do
+    if patch -d $SRC -p1 -N --dry-run -s < $p >/dev/null 2>&1; then
+      echo "Aplicando ${p:t}"
+      patch -d $SRC -p1 -N -s < $p
+    fi
+  done
+fi
+
 # Dependencias x86_64 copiadas del cask del GPTK.
 if [[ ! -d $DEPS/lib ]]; then
   if [[ ! -d $GPTK_LIB ]]; then

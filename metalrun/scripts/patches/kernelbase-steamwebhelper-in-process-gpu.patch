@@ -1,0 +1,29 @@
+--- a/dlls/kernelbase/process.c
++++ b/dlls/kernelbase/process.c
+@@ -552,6 +552,26 @@
+         epic_launcher_hack = TRUE;
+         orig_lpDesktop = startup_info->lpDesktop;
+         startup_info->lpDesktop = winsta0_defaultW;
++    }
++
++    /* metalrun: la UI de Steam (steamwebhelper/CEF) queda negra en macOS porque el proceso GPU
++     * compone en una ventana de otro proceso. Se fuerza el GPU dentro del proceso del navegador
++     * (solo el proceso principal: los hijos llevan --type=). */
++    if (tidy_cmdline && wcsstr( tidy_cmdline, L"steamwebhelper.exe" ) && !wcsstr( tidy_cmdline, L"--type=" )
++        && !wcsstr( tidy_cmdline, L"--in-process-gpu" ))
++    {
++        static const WCHAR extraW[] = L" --in-process-gpu";
++        SIZE_T len = lstrlenW( tidy_cmdline ) + ARRAY_SIZE(extraW);
++        WCHAR *new_cmdline = RtlAllocateHeap( GetProcessHeap(), 0, len * sizeof(WCHAR) );
++
++        if (new_cmdline)
++        {
++            lstrcpyW( new_cmdline, tidy_cmdline );
++            lstrcatW( new_cmdline, extraW );
++            FIXME( "HACK: adding --in-process-gpu to steamwebhelper\n" );
++            if (tidy_cmdline != cmd_line) HeapFree( GetProcessHeap(), 0, tidy_cmdline );
++            tidy_cmdline = new_cmdline;
++        }
+     }
+ 
+     /* CW Hack 24920, 24557 */

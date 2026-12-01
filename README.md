@@ -46,7 +46,7 @@ brew install bison flex gnutls freetype mingw-w64    # herramientas y headers de
 |---|---|---|
 | cask `game-porting-toolkit` 3.0-3 (Wine 7.7) | ❌ se cae en `BCryptGenRandom(BCRYPT_RNG_ALG_HANDLE)` | ✅ 3.0 / ❌ 4.0b3 |
 | Wine 11 de WineHQ | - | ❌ falta `macdrv_functions` (parche de CrossOver) |
-| **Wine de fuentes CrossOver 26.3.0 (Wine 11.0)** | ✅ UI y login con `-cef-disable-gpu -cef-disable-sandbox` | ✅ 4.0b3 |
+| **Wine de fuentes CrossOver 26.3.0 (Wine 11.0)** + parches de metalrun | ✅ UI visible / ❌ login no conecta (en investigacion) | ✅ 4.0b3 |
 
 `engine build` usa las fuentes LGPL que publica CodeWeavers, llvm-mingw para la parte Windows y las
 librerias x86_64 del cask para gnutls/freetype. Notas del build en
@@ -84,7 +84,7 @@ python3 -m unittest
 |---|---|---|---|
 | Apple M5, 16 GB, SSD externo USB 3.1 (exFAT) | 27.2 | `d3d11probe` | DX11 OK via D3DMetal 3.0, feature level 11_1 |
 | Apple M5, 16 GB, SSD externo USB 3.1 (exFAT) | 27.2 | `d3d11probe` | DX11 OK via D3DMetal 4.0b3 en Wine CrossOver 26.3.0 |
-| Apple M5, 16 GB, SSD externo USB 3.1 (exFAT) | 27.2 | Steam (64-bit) | UI y pantalla de login OK |
+| Apple M5, 16 GB, SSD externo USB 3.1 (exFAT) | 27.2 | Steam (64-bit) | UI visible; el login se queda cargando (el cliente no conecta a los CM) |
 | Apple M5, 16 GB, SSD externo USB 3.1 (exFAT) | 27.2 | GTA V Legacy | Pendiente |
 
 ## Aviso legal

@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 from typing import List, Optional
 
-from metalrun import __version__, cache, doctor, engine, probe, run, status, steam, storage
+from metalrun import __version__, cache, doctor, engine, probe, run, shortcut, status, steam, storage, tune
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -77,9 +77,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--avx", action="store_true", help="Publica AVX al juego (ROSETTA_ADVERTISE_AVX=1).")
     p_run.add_argument("--metalfx", action="store_true", help="DLSS -> MetalFX donde se pueda (D3DM_ENABLE_METALFX=1).")
     p_run.add_argument("--restart", action="store_true", help="Reinicia Steam si esta abierto con otras opciones.")
+    p_run.add_argument(
+        "--offline", action="store_true", help="Social Club sin conexion (-scOfflineOnly): modo historia sin login."
+    )
     p_run.set_defaults(
         func=lambda args: run.run(
-            args.app, args.profile, args.fps, args.avx, args.metalfx, args.hud, args.overlay, args.restart
+            args.app,
+            args.profile,
+            args.fps,
+            args.avx,
+            args.metalfx,
+            args.hud,
+            args.overlay,
+            args.restart,
+            args.offline,
         )
     )
 
@@ -94,6 +105,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_clear.add_argument("exe", nargs="?", default=cache.GTA_EXE)
     p_clear.add_argument("--all", action="store_true", help="Borra la cache de todos los ejecutables.")
     p_clear.set_defaults(func=lambda args: cache.clear(args.exe, args.all))
+
+    p_tune = sub.add_parser("tune", help="Ajusta settings.xml de GTA V para Mac (tras abrir el juego una vez).")
+    p_tune.add_argument("preset", nargs="?", choices=list(tune.PRESETS), default=tune.DEFAULT_PRESET)
+    p_tune.add_argument("--dry-run", action="store_true", help="Muestra los cambios sin escribir.")
+    p_tune.add_argument("--restore", action="store_true", help="Vuelve al settings.xml original.")
+    p_tune.set_defaults(func=lambda args: tune.restore() if args.restore else tune.tune(args.preset, args.dry_run))
+
+    p_sc = sub.add_parser("shortcut", help="Crea una .app en ~/Applications que abre el juego con metalrun run.")
+    p_sc.add_argument("--name", default=shortcut.DEFAULT_NAME, help="Nombre de la app.")
+    p_sc.add_argument("run_args", nargs="*", metavar="ARG", help="Opciones para run (tras --), p. ej. -- --hud")
+    p_sc.set_defaults(func=lambda args: shortcut.create(args.name, args.run_args))
 
     p_engine = sub.add_parser("engine", help="Gestiona el motor (Wine + D3DMetal).")
     en_sub = p_engine.add_subparsers(dest="engine_command", required=True)

@@ -6,13 +6,14 @@ arrancar Steam. Si Steam ya esta abierto con otras opciones, hay que reiniciarlo
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from metalrun import steam
+from metalrun import engine, steam, wine
 
 GTA_V_LEGACY = "271590"
 
@@ -27,7 +28,10 @@ MANAGED_KEYS = (
     "D3DM_ENABLE_METALFX",
     "MTL_HUD_ENABLED",
     "SteamNoOverlayUIDrawing",
+    "WINEMSYNC",
 )
+# Argumento de GTA V: Social Club sin conexion (modo historia sin iniciar sesion en Rockstar).
+OFFLINE_ARG = "-scOfflineOnly"
 
 
 @dataclass(frozen=True)
@@ -135,6 +139,15 @@ def _pmset() -> str:
     return "\n".join(out)
 
 
+def launch_args(app: str, offline: bool = False) -> List[str]:
+    """Argumentos de steam.exe: lo que va tras el AppID se le pasa al juego."""
+    return ["-applaunch", app] + ([OFFLINE_ARG] if offline else [])
+
+
+def want_msync() -> bool:
+    return engine.current().supports_msync and os.environ.get(wine.MSYNC_OPT_OUT_ENV, "1") != "0"
+
+
 def run(
     app: str = GTA_V_LEGACY,
     profile: str = DEFAULT_PROFILE,
@@ -144,6 +157,7 @@ def run(
     hud: bool = False,
     overlay: bool = False,
     restart: bool = False,
+    offline: bool = False,
 ) -> int:
     acf = manifest_path(app)
     if acf is None:
@@ -164,12 +178,14 @@ def run(
     for w in power_warnings(_pmset()):
         print(f"⚠️  {w}")
 
+    args = launch_args(app, offline)
     if steam.is_running():
-        diffs = env_differences(steam.load_session(), env)
+        desired = dict(env, WINEMSYNC="1" if want_msync() else "0")
+        diffs = env_differences(steam.load_session(), desired)
         if not diffs:
             # Misma configuracion: el segundo steam.exe solo reenvia -applaunch al que esta abierto.
             print(f"Lanzando app {app} en el Steam abierto...")
-            return steam.launch(["-applaunch", app], extra_env=env)
+            return steam.launch(args, extra_env=env)
         if not restart:
             print("⚠️  Steam ya esta abierto con otras opciones (el juego hereda las de Steam):")
             for d in diffs:
@@ -181,5 +197,7 @@ def run(
 
     print(f"Perfil: {profile} ({PROFILES[profile].description})")
     print("Opciones: " + ", ".join(f"{k}={v}" for k, v in env.items()))
+    if offline:
+        print(f"Social Club sin conexion ({OFFLINE_ARG})")
     print(f"Lanzando app {app} via Steam (D3DMetal)...")
-    return steam.launch(["-applaunch", app], extra_env=env)
+    return steam.launch(args, extra_env=env)

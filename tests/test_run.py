@@ -56,8 +56,13 @@ class ProfileTest(unittest.TestCase):
 
 class SessionDiffTest(unittest.TestCase):
     def test_same_env_no_diffs(self):
+        env = dict(run.game_env(fps=60), WINEMSYNC="1")
+        self.assertEqual(run.env_differences(dict(env), env), [])
+
+    def test_msync_change_requires_restart(self):
         env = run.game_env(fps=60)
-        self.assertEqual(run.env_differences(dict(env, WINEMSYNC="1"), env), [])
+        diffs = run.env_differences(dict(env, WINEMSYNC="0"), dict(env, WINEMSYNC="1"))
+        self.assertEqual(diffs, ["WINEMSYNC: 0 -> 1"])
 
     def test_detects_changed_and_missing(self):
         diffs = run.env_differences({"D3DM_MAX_FPS": "30"}, run.game_env(fps=60))
@@ -80,6 +85,14 @@ class ManifestTest(unittest.TestCase):
         # 6 = Fully Installed (4) + Update Required (2): necesita actualizar.
         self.assertFalse(run.is_fully_installed(ACF_INSTALLED.replace('"4"', '"6"')))
         self.assertFalse(run.is_fully_installed("sin flags"))
+
+
+class LaunchArgsTest(unittest.TestCase):
+    def test_default(self):
+        self.assertEqual(run.launch_args("271590"), ["-applaunch", "271590"])
+
+    def test_offline_goes_after_appid(self):
+        self.assertEqual(run.launch_args("271590", offline=True), ["-applaunch", "271590", "-scOfflineOnly"])
 
 
 class PowerTest(unittest.TestCase):

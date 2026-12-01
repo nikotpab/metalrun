@@ -11,6 +11,19 @@ orquestando Wine + D3DMetal (Game Porting Toolkit de Apple) + Steam para Windows
 - SSD externo USB 3.1 Gen 2 (10 Gb/s), exFAT
 - GTA V Legacy (DX11)
 
+## Uso
+
+```sh
+./gtamac.sh doctor              # verifica requisitos; detecta discos externos
+./gtamac.sh doctor --disk RUTA  # verifica un disco/carpeta concreto
+```
+
+Tests (Python 3.9+, sin dependencias):
+
+```sh
+python3 -m unittest
+```
+
 ## Plan
 
 | Fase | Contenido | Estado |

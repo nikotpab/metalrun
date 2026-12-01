@@ -1,5 +1,5 @@
 import sys
 
-from gtamac.cli import main
+from metalrun.cli import main
 
 sys.exit(main())

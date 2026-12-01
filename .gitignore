@@ -11,7 +11,7 @@ __pycache__/
 # Logs y estado local
 logs/
 *.log
-.gtamac/
+.metalrun/
 
 # macOS
 .DS_Store

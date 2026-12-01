@@ -1,21 +1,28 @@
-# gtamac
+# metalrun
 
-Herramienta personal para correr **GTA V (Steam, copia original)** en macOS con Apple Silicon,
-orquestando Wine + D3DMetal (Game Porting Toolkit de Apple) + Steam para Windows.
+Herramienta **gratuita y de codigo abierto** para jugar **Grand Theft Auto V** (version de Steam, copia legitima)
+en Macs con Apple Silicon, orquestando Wine + D3DMetal (Game Porting Toolkit de Apple) + Steam para Windows.
 
-> Solo modo historia. GTA Online usa BattlEye y bloquea Wine/Proton: no esta soportado ni se intentara evadir.
+> **Solo modo historia.** GTA Online usa el anti-trampas BattlEye, que bloquea Wine/Proton.
+> metalrun no lo soporta y **no intentara evadirlo**: hacerlo puede costarte un ban de tu cuenta.
 
-## Equipo objetivo
+## Requisitos
 
-- Apple M5, 16 GB RAM, macOS 27
-- SSD externo USB 3.1 Gen 2 (10 Gb/s), exFAT
-- GTA V Legacy (DX11)
+- Mac con Apple Silicon (M1 o posterior). Se recomiendan 16 GB de RAM.
+- Version de macOS compatible con el Game Porting Toolkit que descargues (ver notas de Apple).
+- Rosetta 2 y Xcode Command Line Tools.
+- Game Porting Toolkit (`.dmg`), descargado por ti con tu Apple ID desde
+  <https://developer.apple.com/download/all/>. metalrun **no** lo incluye ni lo redistribuye.
+- Copia de GTA V comprada en Steam.
+- ~130 GB libres (interno o disco externo rapido).
+
+`metalrun doctor` revisa todo esto por ti.
 
 ## Uso
 
 ```sh
-./gtamac.sh doctor              # verifica requisitos; detecta discos externos
-./gtamac.sh doctor --disk RUTA  # verifica un disco/carpeta concreto
+./metalrun.sh doctor              # verifica requisitos; detecta discos externos
+./metalrun.sh doctor --disk RUTA  # verifica un disco/carpeta concreto
 ```
 
 Tests (Python 3.9+, sin dependencias):
@@ -28,21 +35,33 @@ python3 -m unittest
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| 0 | Requisitos: Rosetta 2, Xcode CLT, GPTK, disco externo | En curso |
+| 0 | Requisitos: Rosetta 2, Xcode CLT, GPTK, disco | Hecho (`doctor`) |
 | 1 | Motor: Wine + D3DMetal, prueba con juego DX11 liviano | Pendiente |
-| 2 | CLI `gtamac`: `init`, `install`, `run`, `doctor`, perfiles | Pendiente |
+| 2 | CLI: `init`, `install`, `run`, perfiles de ajustes | Pendiente |
 | 3 | Pulido: logs, backend DXVK alternativo, `.app` para el Dock | Pendiente |
-| 4 | (Opcional) Probar GTA V Enhanced (DX12) | Pendiente |
+| 4 | (Opcional) GTA V Enhanced (DX12) | Pendiente |
 
-## Decisiones
+## Decisiones de diseno
 
-- **Lenguaje:** Python 3 (solo stdlib, compatible con el `python3` del sistema).
-- **Almacenamiento (propuesta, por confirmar):** el SSD externo es exFAT (sin symlinks ni permisos Unix, que Wine necesita).
-  Prefijo de Wine y juego viven en una imagen APFS `gtamac.sparsebundle` dentro del SSD,
-  montada por la herramienta. No se reformatea el disco.
-- **D3DMetal:** cada usuario descarga GPTK desde developer.apple.com; la licencia no permite redistribuirlo,
-  asi que este repo nunca incluye binarios de Apple.
+- **Python 3, solo stdlib:** funciona con el `python3` que trae macOS, sin instalar nada.
+- **Discos exFAT/NTFS:** no soportan symlinks ni permisos Unix, que Wine necesita. En esos discos metalrun
+  crea una imagen APFS (`metalrun.sparsebundle`) y la monta al jugar. Nunca reformatea tu disco.
+- **Sin binarios de terceros en el repo:** D3DMetal se toma de tu propia copia del GPTK y Wine se instala
+  con Homebrew.
 
-## Autor
+## Probado en
 
-Nicolas Barbosa
+| Equipo | macOS | Juego | Resultado |
+|---|---|---|---|
+| Apple M5, 16 GB, SSD externo USB 3.1 (exFAT) | 27.2 | GTA V Legacy | `doctor` OK; juego pendiente (Fase 1) |
+
+## Aviso legal
+
+metalrun es un proyecto independiente, **no afiliado, patrocinado ni aprobado** por Rockstar Games,
+Take-Two Interactive, Valve ni Apple. "Grand Theft Auto", "GTA" y sus logos son marcas de Take-Two Interactive;
+se mencionan solo para indicar compatibilidad. Necesitas tu propia copia legitima del juego.
+El Game Porting Toolkit esta sujeto a la licencia de Apple, que debes aceptar al descargarlo.
+
+## Licencia
+
+[GPL-3.0](LICENSE) - Nicolas Barbosa

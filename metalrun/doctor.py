@@ -1,4 +1,4 @@
-"""`gtamac doctor`: verificacion de requisitos (Fase 0)."""
+"""`metalrun doctor`: verificacion de requisitos (Fase 0)."""
 
 from __future__ import annotations
 
@@ -155,7 +155,7 @@ def evaluate_volume(
                 f"{label}: formato",
                 WARN,
                 f"{fs_type}: sin symlinks ni permisos Unix",
-                "gtamac creara una imagen APFS (gtamac.sparsebundle) dentro del disco. No se borra nada.",
+                "metalrun creara una imagen APFS (metalrun.sparsebundle) dentro del disco. No se borra nada.",
             )
         )
     else:
@@ -218,7 +218,7 @@ def run(disk: Optional[str] = None) -> int:
     checks = [check_apple_silicon(), check_rosetta(), check_clt(), check_homebrew(), check_gptk()]
     checks.extend(check_disks(disk))
 
-    print("gtamac doctor - Fase 0\n")
+    print("metalrun doctor - Fase 0\n")
     for c in checks:
         print(format_check(c))
 

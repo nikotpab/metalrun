@@ -4,8 +4,8 @@ import time
 import unittest
 from pathlib import Path
 
-from gtamac import doctor
-from gtamac.doctor import FAIL, OK, WARN, Check
+from metalrun import doctor
+from metalrun.doctor import FAIL, OK, WARN, Check
 
 GIB = doctor.GIB
 

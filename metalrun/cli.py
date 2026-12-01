@@ -3,15 +3,15 @@ from __future__ import annotations
 import argparse
 from typing import List, Optional
 
-from gtamac import __version__, doctor
+from metalrun import __version__, doctor
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="gtamac",
-        description="Launcher personal de GTA V para macOS Apple Silicon (Wine + D3DMetal).",
+        prog="metalrun",
+        description="Launcher libre para jugar GTA V (Steam) en macOS Apple Silicon con Wine + D3DMetal.",
     )
-    parser.add_argument("--version", action="version", version=f"gtamac {__version__}")
+    parser.add_argument("--version", action="version", version=f"metalrun {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_doctor = sub.add_parser("doctor", help="Verifica requisitos del sistema (Fase 0).")

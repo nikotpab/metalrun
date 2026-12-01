@@ -37,6 +37,12 @@ def wineserver_kill(prefix: Path) -> None:
     subprocess.run([str(server), "-k"], env=wine_env(prefix), capture_output=True)
 
 
+def wineserver_wait(prefix: Path, timeout: int = 300) -> None:
+    """Espera a que terminen todos los procesos de Wine del prefijo."""
+    server = engine.wine_bin().parent / "wineserver"
+    subprocess.run([str(server), "-w"], env=wine_env(prefix), capture_output=True, timeout=timeout)
+
+
 def ensure_prefix(prefix: Path, timeout: int = 300) -> None:
     """Crea el prefijo si no existe (wineboot --init)."""
     if (prefix / "system.reg").exists():

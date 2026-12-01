@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 from typing import List, Optional
 
-from metalrun import __version__, doctor, engine, probe, storage
+from metalrun import __version__, doctor, engine, probe, steam, storage
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -46,6 +46,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     st_sub.add_parser("status", help="Muestra el estado del almacenamiento.").set_defaults(
         func=lambda args: storage.status()
+    )
+
+    sub.add_parser(
+        "init", help="Crea el prefijo e instala Steam para Windows (instalador oficial de Valve)."
+    ).set_defaults(func=lambda args: steam.init())
+    sub.add_parser("steam", help="Abre Steam para iniciar sesion e instalar el juego.").set_defaults(
+        func=lambda args: steam.launch()
+    )
+    sub.add_parser("stop", help="Cierra Steam y todo proceso de Wine del prefijo.").set_defaults(
+        func=lambda args: steam.stop()
     )
 
     p_engine = sub.add_parser("engine", help="Gestiona el motor (Wine + D3DMetal).")

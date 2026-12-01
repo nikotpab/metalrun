@@ -60,6 +60,11 @@ class Engine:
     def wineserver(self) -> Path:
         return self.root / "bin" / "wineserver"
 
+    @property
+    def supports_msync(self) -> bool:
+        # msync (mach ports) viene en las fuentes de CrossOver; el Wine 7.7 del cask no lo trae.
+        return self.kind == KIND_CROSSOVER
+
     def env(self) -> dict:
         if self.kind == KIND_CROSSOVER:
             # gnutls/freetype x86_64 viven en lib/ y Wine los abre por nombre (dlopen).

@@ -10,21 +10,65 @@ ACF_INSTALLED = '''"AppState"
 }
 '''
 
+PMSET_AC = " lowpowermode         0\nNow drawing from 'AC Power'\n"
+PMSET_BAD = " lowpowermode         1\nNow drawing from 'Battery Power'\n"
 
-class RunTest(unittest.TestCase):
-    def test_game_env_defaults_empty(self):
-        self.assertEqual(run.game_env(), {})
 
-    def test_game_env_all_options(self):
-        env = run.game_env(fps=60, avx=True, metalfx=True)
+class GameEnvTest(unittest.TestCase):
+    def test_defaults_disable_overlay_only(self):
+        self.assertEqual(run.game_env(), {"SteamNoOverlayUIDrawing": "1"})
+
+    def test_overlay_kept_when_requested(self):
+        self.assertEqual(run.game_env(overlay=True), {})
+
+    def test_all_options(self):
+        env = run.game_env(fps=60, avx=True, metalfx=True, hud=True)
         self.assertEqual(
-            env, {"D3DM_MAX_FPS": "60", "ROSETTA_ADVERTISE_AVX": "1", "D3DM_ENABLE_METALFX": "1"}
+            env,
+            {
+                "D3DM_MAX_FPS": "60",
+                "ROSETTA_ADVERTISE_AVX": "1",
+                "D3DM_ENABLE_METALFX": "1",
+                "MTL_HUD_ENABLED": "1",
+                "SteamNoOverlayUIDrawing": "1",
+            },
         )
 
-    def test_game_env_rejects_bad_fps(self):
+    def test_rejects_bad_fps(self):
         with self.assertRaises(ValueError):
             run.game_env(fps=-5)
 
+
+class ProfileTest(unittest.TestCase):
+    def test_default_profile_caps_to_60(self):
+        self.assertEqual(run.resolve_fps(run.DEFAULT_PROFILE, None), 60)
+
+    def test_explicit_fps_overrides_profile(self):
+        self.assertEqual(run.resolve_fps("bateria", 45), 45)
+
+    def test_performance_has_no_cap(self):
+        self.assertIsNone(run.resolve_fps("rendimiento", None))
+
+    def test_unknown_profile(self):
+        with self.assertRaises(ValueError):
+            run.resolve_fps("turbo", None)
+
+
+class SessionDiffTest(unittest.TestCase):
+    def test_same_env_no_diffs(self):
+        env = run.game_env(fps=60)
+        self.assertEqual(run.env_differences(dict(env, WINEMSYNC="1"), env), [])
+
+    def test_detects_changed_and_missing(self):
+        diffs = run.env_differences({"D3DM_MAX_FPS": "30"}, run.game_env(fps=60))
+        self.assertTrue(any(d.startswith("D3DM_MAX_FPS: 30 -> 60") for d in diffs))
+        self.assertTrue(any(d.startswith("SteamNoOverlayUIDrawing: - -> 1") for d in diffs))
+
+    def test_unknown_session_requires_restart(self):
+        self.assertEqual(len(run.env_differences(None, {})), 1)
+
+
+class ManifestTest(unittest.TestCase):
     def test_parse_state_flags(self):
         self.assertEqual(run.parse_state_flags(ACF_INSTALLED), 4)
         self.assertIsNone(run.parse_state_flags("{}"))
@@ -36,6 +80,15 @@ class RunTest(unittest.TestCase):
         # 6 = Fully Installed (4) + Update Required (2): necesita actualizar.
         self.assertFalse(run.is_fully_installed(ACF_INSTALLED.replace('"4"', '"6"')))
         self.assertFalse(run.is_fully_installed("sin flags"))
+
+
+class PowerTest(unittest.TestCase):
+    def test_ac_power_no_warnings(self):
+        self.assertEqual(run.power_warnings(PMSET_AC), [])
+
+    def test_low_power_and_battery_warn(self):
+        warns = run.power_warnings(PMSET_BAD)
+        self.assertEqual(len(warns), 2)
 
 
 if __name__ == "__main__":

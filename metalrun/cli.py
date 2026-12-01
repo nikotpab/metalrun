@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 from typing import List, Optional
 
-from metalrun import __version__, doctor, engine, probe, run, steam, storage
+from metalrun import __version__, cache, doctor, engine, probe, run, status, steam, storage
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -65,11 +65,35 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_run = sub.add_parser("run", help="Lanza GTA V (u otra app de Steam) con D3DMetal.")
     p_run.add_argument("--app", default=run.GTA_V_LEGACY, help="AppID de Steam (por defecto GTA V Legacy).")
-    p_run.add_argument("--fps", type=int, metavar="N", help="Limita los FPS (D3DM_MAX_FPS).")
+    p_run.add_argument(
+        "--profile",
+        choices=list(run.PROFILES),
+        default=run.DEFAULT_PROFILE,
+        help="; ".join(f"{k}: {v.description}" for k, v in run.PROFILES.items()),
+    )
+    p_run.add_argument("--fps", type=int, metavar="N", help="Tope de FPS (D3DM_MAX_FPS); pisa al del perfil.")
+    p_run.add_argument("--hud", action="store_true", help="Muestra FPS y tiempos de frame (Metal HUD).")
+    p_run.add_argument("--overlay", action="store_true", help="Deja activo el overlay de Steam en el juego.")
     p_run.add_argument("--avx", action="store_true", help="Publica AVX al juego (ROSETTA_ADVERTISE_AVX=1).")
     p_run.add_argument("--metalfx", action="store_true", help="DLSS -> MetalFX donde se pueda (D3DM_ENABLE_METALFX=1).")
-    p_run.add_argument("--restart", action="store_true", help="Reinicia Steam si ya esta abierto para aplicar opciones.")
-    p_run.set_defaults(func=lambda args: run.run(args.app, args.fps, args.avx, args.metalfx, args.restart))
+    p_run.add_argument("--restart", action="store_true", help="Reinicia Steam si esta abierto con otras opciones.")
+    p_run.set_defaults(
+        func=lambda args: run.run(
+            args.app, args.profile, args.fps, args.avx, args.metalfx, args.hud, args.overlay, args.restart
+        )
+    )
+
+    sub.add_parser(
+        "status", help="Estado de almacenamiento, motor, Steam, juego y energia."
+    ).set_defaults(func=lambda args: status.show())
+
+    p_cache = sub.add_parser("cache", help="Cache de shaders de D3DMetal (borrarla si un juego deja de arrancar).")
+    c_sub = p_cache.add_subparsers(dest="cache_command", required=True)
+    c_sub.add_parser("list", help="Lista la cache por ejecutable.").set_defaults(func=lambda args: cache.list_cmd())
+    p_clear = c_sub.add_parser("clear", help="Borra la cache de un ejecutable (por defecto GTA5.exe).")
+    p_clear.add_argument("exe", nargs="?", default=cache.GTA_EXE)
+    p_clear.add_argument("--all", action="store_true", help="Borra la cache de todos los ejecutables.")
+    p_clear.set_defaults(func=lambda args: cache.clear(args.exe, args.all))
 
     p_engine = sub.add_parser("engine", help="Gestiona el motor (Wine + D3DMetal).")
     en_sub = p_engine.add_subparsers(dest="engine_command", required=True)

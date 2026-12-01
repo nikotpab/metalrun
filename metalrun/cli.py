@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 from typing import List, Optional
 
-from metalrun import __version__, doctor, engine, probe, steam, storage
+from metalrun import __version__, doctor, engine, probe, run, steam, storage
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -62,6 +62,14 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("stop", help="Cierra Steam y todo proceso de Wine del prefijo.").set_defaults(
         func=lambda args: steam.stop()
     )
+
+    p_run = sub.add_parser("run", help="Lanza GTA V (u otra app de Steam) con D3DMetal.")
+    p_run.add_argument("--app", default=run.GTA_V_LEGACY, help="AppID de Steam (por defecto GTA V Legacy).")
+    p_run.add_argument("--fps", type=int, metavar="N", help="Limita los FPS (D3DM_MAX_FPS).")
+    p_run.add_argument("--avx", action="store_true", help="Publica AVX al juego (ROSETTA_ADVERTISE_AVX=1).")
+    p_run.add_argument("--metalfx", action="store_true", help="DLSS -> MetalFX donde se pueda (D3DM_ENABLE_METALFX=1).")
+    p_run.add_argument("--restart", action="store_true", help="Reinicia Steam si ya esta abierto para aplicar opciones.")
+    p_run.set_defaults(func=lambda args: run.run(args.app, args.fps, args.avx, args.metalfx, args.restart))
 
     p_engine = sub.add_parser("engine", help="Gestiona el motor (Wine + D3DMetal).")
     en_sub = p_engine.add_subparsers(dest="engine_command", required=True)

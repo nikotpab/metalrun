@@ -13,7 +13,7 @@ import subprocess
 import time
 import urllib.request
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from metalrun import config, engine, storage, wine
 
@@ -110,8 +110,13 @@ def logs_dir() -> Path:
     return d
 
 
-def launch(extra: Optional[List[str]] = None, defaults: bool = True) -> int:
-    """Abre el cliente de Steam en segundo plano y devuelve enseguida."""
+def launch(
+    extra: Optional[List[str]] = None, defaults: bool = True, extra_env: Optional[Dict[str, str]] = None
+) -> int:
+    """Abre el cliente de Steam en segundo plano y devuelve enseguida.
+
+    `extra_env` se hereda en los juegos que lance Steam (variables de D3DMetal, etc.).
+    """
     pfx = prefix()
     if pfx is None:
         return 1
@@ -122,7 +127,7 @@ def launch(extra: Optional[List[str]] = None, defaults: bool = True) -> int:
     with log.open("w") as fh:
         subprocess.Popen(
             [str(engine.wine_bin())] + steam_args(extra, defaults),
-            env=wine.wine_env(pfx, debug=os.environ.get("METALRUN_WINEDEBUG", "-all")),
+            env=wine.wine_env(pfx, extra_env, debug=os.environ.get("METALRUN_WINEDEBUG", "-all")),
             cwd=str(steam_dir(pfx)),
             stdout=fh,
             stderr=subprocess.STDOUT,
@@ -131,6 +136,12 @@ def launch(extra: Optional[List[str]] = None, defaults: bool = True) -> int:
         )
     print(f"✅ Steam abriendose. Log: {log}")
     return 0
+
+
+def is_running() -> bool:
+    """True si hay un cliente de Steam de Wine corriendo."""
+    out = subprocess.run(["ps", "-axo", "command"], capture_output=True, text=True).stdout
+    return any(l.startswith("C:\\Program Files (x86)\\Steam\\steam.exe") for l in out.splitlines())
 
 
 def stop() -> int:

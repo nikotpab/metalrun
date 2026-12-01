@@ -38,7 +38,13 @@ brew install bison flex gnutls freetype mingw-w64    # herramientas y headers de
 ./metalrun.sh init                                   # prefijo + Steam oficial de Valve
 ./metalrun.sh steam                                  # abre Steam: inicia sesion e instala el juego
 ./metalrun.sh stop                                   # cierra Steam y Wine
+
+./metalrun.sh run                                    # lanza GTA V Legacy via Steam con D3DMetal
+./metalrun.sh run --fps 60 --restart                 # con limite de FPS (reinicia Steam para aplicarlo)
 ```
+
+Opciones de `run` (variables del Game Porting Toolkit, heredadas por el juego desde Steam):
+`--fps N` (`D3DM_MAX_FPS`), `--avx` (`ROSETTA_ADVERTISE_AVX=1`), `--metalfx` (`D3DM_ENABLE_METALFX=1`).
 
 ### Por que compilar Wine
 

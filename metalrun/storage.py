@@ -190,6 +190,14 @@ def unmount(force: bool = False) -> int:
     if not mp:
         print("ℹ️  La imagen no esta montada")
         return 0
+    from metalrun import wine  # import tardio: wine -> engine -> storage
+
+    busy = wine.servers_under(mp)
+    if busy and not force:
+        # Desmontar con Wine escribiendo en el prefijo puede dejar el registro o descargas a medias.
+        print("❌ Wine sigue usando la imagen en: " + ", ".join(busy))
+        print("   Cierra primero con: metalrun stop   (o usa --force bajo tu responsabilidad)")
+        return 1
     res = _hdiutil(detach_cmd(mp, force))
     if res.returncode != 0:
         print(f"❌ No se pudo desmontar ({res.stderr.decode().strip()}). Cierra el juego/Steam o usa --force")

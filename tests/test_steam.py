@@ -36,5 +36,16 @@ class SteamTest(unittest.TestCase):
             self.assertTrue(steam.is_installed(pfx))
 
 
+class LogRotationTest(unittest.TestCase):
+    def test_keeps_newest(self):
+        names = [f"steam-2026120{i}-120000.log" for i in range(1, 6)] + ["otro.txt"]
+        self.assertEqual(
+            steam.logs_to_delete(names, keep=3), ["steam-20261201-120000.log", "steam-20261202-120000.log"]
+        )
+
+    def test_nothing_to_delete(self):
+        self.assertEqual(steam.logs_to_delete(["steam-1.log"], keep=3), [])
+
+
 if __name__ == "__main__":
     unittest.main()

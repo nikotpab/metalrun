@@ -1,14 +1,16 @@
 """`metalrun run`: lanza el juego a traves de Steam con las opciones de D3DMetal.
 
-El juego hereda el entorno del proceso de Steam que lo lanza, asi que las variables de D3DMetal
-se fijan al arrancar Steam. Si Steam ya esta abierto sin ellas, hay que reiniciarlo (--restart).
+El juego hereda el entorno del proceso de Steam que lo lanza, asi que las opciones se fijan al
+arrancar Steam. Si Steam ya esta abierto con otras opciones, hay que reiniciarlo (--restart).
 """
 
 from __future__ import annotations
 
 import re
+import subprocess
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
 from metalrun import steam
 
@@ -18,14 +20,45 @@ GTA_V_LEGACY = "271590"
 STATE_UPDATE_REQUIRED = 2
 STATE_FULLY_INSTALLED = 4
 
+# Variables que metalrun gestiona en la sesion de Steam (las que hereda el juego).
+MANAGED_KEYS = (
+    "D3DM_MAX_FPS",
+    "ROSETTA_ADVERTISE_AVX",
+    "D3DM_ENABLE_METALFX",
+    "MTL_HUD_ENABLED",
+    "SteamNoOverlayUIDrawing",
+)
+
+
+@dataclass(frozen=True)
+class Profile:
+    fps: Optional[int]
+    description: str
+
+
+# La pantalla del MacBook Air es de 60 Hz y no tiene ventilador: mas de 60 FPS no se ve y solo
+# calienta el chip, que luego baja la frecuencia. Por eso el perfil por defecto limita a 60.
+PROFILES: Dict[str, Profile] = {
+    "equilibrado": Profile(60, "Tope de 60 FPS: fluido y sin estrangulamiento termico (por defecto)"),
+    "rendimiento": Profile(None, "Sin tope de FPS: maximo rendimiento, mas calor y consumo"),
+    "bateria": Profile(30, "Tope de 30 FPS: menos calor y mas autonomia"),
+}
+DEFAULT_PROFILE = "equilibrado"
+
 
 # --- Funciones puras -----------------------------------------------------------
 
 
-def game_env(fps: Optional[int] = None, avx: bool = False, metalfx: bool = False) -> Dict[str, str]:
-    """Variables de entorno documentadas en el Read Me del Game Porting Toolkit."""
+def game_env(
+    fps: Optional[int] = None,
+    avx: bool = False,
+    metalfx: bool = False,
+    hud: bool = False,
+    overlay: bool = False,
+) -> Dict[str, str]:
+    """Variables documentadas en el Read Me del Game Porting Toolkit + overlay de Steam."""
     env: Dict[str, str] = {}
-    if fps:
+    if fps is not None:
         if fps < 1:
             raise ValueError("fps debe ser positivo")
         env["D3DM_MAX_FPS"] = str(fps)
@@ -34,7 +67,31 @@ def game_env(fps: Optional[int] = None, avx: bool = False, metalfx: bool = False
         env["ROSETTA_ADVERTISE_AVX"] = "1"
     if metalfx:
         env["D3DM_ENABLE_METALFX"] = "1"
+    if hud:
+        # Metal Performance HUD de Apple: FPS y tiempos de frame en pantalla.
+        env["MTL_HUD_ENABLED"] = "1"
+    if not overlay:
+        # El overlay de Steam se inyecta en el juego: bajo Wine es fuente comun de caidas y de
+        # perdida de FPS. Esta variable la respeta GameOverlayRenderer64.dll.
+        env["SteamNoOverlayUIDrawing"] = "1"
     return env
+
+
+def resolve_fps(profile: str, fps: Optional[int]) -> Optional[int]:
+    if profile not in PROFILES:
+        raise ValueError(f"perfil desconocido: {profile} (opciones: {', '.join(PROFILES)})")
+    return fps if fps is not None else PROFILES[profile].fps
+
+
+def env_differences(session: Optional[Dict[str, str]], desired: Dict[str, str]) -> List[str]:
+    """Variables gestionadas en las que la sesion de Steam abierta difiere de lo pedido."""
+    if session is None:
+        return ["(Steam se abrio fuera de metalrun: opciones desconocidas)"]
+    diffs = []
+    for key in MANAGED_KEYS:
+        if session.get(key) != desired.get(key):
+            diffs.append(f"{key}: {session.get(key, '-')} -> {desired.get(key, '-')}")
+    return diffs
 
 
 def parse_state_flags(acf_text: str) -> Optional[int]:
@@ -49,6 +106,17 @@ def is_fully_installed(acf_text: str) -> bool:
     return bool(flags & STATE_FULLY_INSTALLED) and not (flags & STATE_UPDATE_REQUIRED)
 
 
+def power_warnings(pmset_output: str) -> List[str]:
+    """Avisos de energia a partir de `pmset -g` + `pmset -g batt`."""
+    warns = []
+    m = re.search(r"lowpowermode\s+(\d)", pmset_output)
+    if m and m.group(1) == "1":
+        warns.append("Modo de bajo consumo activado: macOS limita CPU y GPU (desactivalo en Ajustes > Bateria)")
+    if "Now drawing from 'Battery Power'" in pmset_output:
+        warns.append("Funcionando a bateria: conecta el cargador para el mejor rendimiento")
+    return warns
+
+
 # --- Operaciones ---------------------------------------------------------------
 
 
@@ -59,11 +127,22 @@ def manifest_path(app: str) -> Optional[Path]:
     return steam.steam_dir(pfx) / "steamapps" / f"appmanifest_{app}.acf"
 
 
+def _pmset() -> str:
+    out = []
+    for args in (["pmset", "-g"], ["pmset", "-g", "batt"]):
+        res = subprocess.run(args, capture_output=True, text=True)
+        out.append(res.stdout)
+    return "\n".join(out)
+
+
 def run(
     app: str = GTA_V_LEGACY,
+    profile: str = DEFAULT_PROFILE,
     fps: Optional[int] = None,
     avx: bool = False,
     metalfx: bool = False,
+    hud: bool = False,
+    overlay: bool = False,
     restart: bool = False,
 ) -> int:
     acf = manifest_path(app)
@@ -76,20 +155,31 @@ def run(
         print(f"❌ La app {app} todavia no termina de instalarse (o necesita actualizacion). Revisa Steam.")
         return 1
 
-    env = game_env(fps, avx, metalfx)
-    if steam.is_running():
-        if env and not restart:
-            print("⚠️  Steam ya esta abierto: las opciones de D3DMetal solo aplican si se reinicia.")
-            print("   Usa --restart (pausa descargas en curso; Steam las retoma solo).")
-            return 1
-        if restart:
-            print("Reiniciando Steam para aplicar las opciones...")
-            steam.stop()
-        else:
-            # Steam ya abierto y sin opciones: el segundo steam.exe solo reenvia -applaunch.
-            return steam.launch(["-applaunch", app], extra_env=env)
+    try:
+        env = game_env(resolve_fps(profile, fps), avx, metalfx, hud, overlay)
+    except ValueError as e:
+        print(f"❌ {e}")
+        return 1
 
-    if env:
-        print("Opciones: " + ", ".join(f"{k}={v}" for k, v in env.items()))
+    for w in power_warnings(_pmset()):
+        print(f"⚠️  {w}")
+
+    if steam.is_running():
+        diffs = env_differences(steam.load_session(), env)
+        if not diffs:
+            # Misma configuracion: el segundo steam.exe solo reenvia -applaunch al que esta abierto.
+            print(f"Lanzando app {app} en el Steam abierto...")
+            return steam.launch(["-applaunch", app], extra_env=env)
+        if not restart:
+            print("⚠️  Steam ya esta abierto con otras opciones (el juego hereda las de Steam):")
+            for d in diffs:
+                print(f"   - {d}")
+            print("   Usa --restart para reiniciarlo (las descargas en curso se pausan y Steam las retoma).")
+            return 1
+        print("Reiniciando Steam para aplicar las opciones...")
+        steam.stop()
+
+    print(f"Perfil: {profile} ({PROFILES[profile].description})")
+    print("Opciones: " + ", ".join(f"{k}={v}" for k, v in env.items()))
     print(f"Lanzando app {app} via Steam (D3DMetal)...")
     return steam.launch(["-applaunch", app], extra_env=env)

@@ -7,6 +7,7 @@ cambiado nada. La primera partida tras borrarla tendra tirones mientras se recom
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -36,13 +37,13 @@ def entries(root: Path) -> List[Tuple[str, int]]:
 
 
 def is_exe_running(exe: str, ps_output: str) -> bool:
-    """True si hay un proceso de Wine cuyo ejecutable es `exe` (sin distinguir mayusculas)."""
-    target = "\\" + exe.lower()
-    for line in ps_output.lower().splitlines():
-        first = line.strip().split(" -")[0].strip()
-        if first.endswith(target) or first == exe.lower():
-            return True
-    return False
+    """True si hay un proceso de Wine cuyo ejecutable es `exe` (sin distinguir mayusculas).
+
+    Busca `\\<exe>` seguido de espacio o fin de linea: no corta en " -" porque la ruta del juego
+    puede tener " - " en un nombre de carpeta.
+    """
+    pat = re.compile(r"(?:^|\\)" + re.escape(exe) + r"(?=\s|$)", re.IGNORECASE)
+    return any(pat.search(line.strip()) for line in ps_output.splitlines())
 
 
 def _fmt(n: int) -> str:

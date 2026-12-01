@@ -205,13 +205,16 @@ def stop(timeout: int = 60) -> int:
         return 1
     if is_running() and is_installed(pfx):
         print("Cerrando Steam (esperando a que guarde descargas y configuracion)...")
-        subprocess.run(
-            [str(engine.wine_bin()), STEAM_EXE_WIN, "-shutdown"],
-            env=wine.wine_env(pfx),
-            cwd=str(steam_dir(pfx)),
-            capture_output=True,
-            timeout=60,
-        )
+        try:
+            subprocess.run(
+                [str(engine.wine_bin()), STEAM_EXE_WIN, "-shutdown"],
+                env=wine.wine_env(pfx),
+                cwd=str(steam_dir(pfx)),
+                capture_output=True,
+                timeout=60,
+            )
+        except subprocess.TimeoutExpired:
+            pass  # se fuerza abajo si los procesos no terminan
     if not wine.wineserver_wait(pfx, timeout=timeout):
         print(f"⚠️  Steam no termino en {timeout} s: forzando cierre")
         wine.wineserver_kill(pfx)

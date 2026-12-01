@@ -58,7 +58,9 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"No pasar {' '.join(steam.DEFAULT_ARGS)} (necesarios para que la UI no se caiga).",
     )
     p_steam.add_argument("steam_args", nargs="*", metavar="ARG", help="Argumentos extra para steam.exe (tras --).")
-    p_steam.set_defaults(func=lambda args: steam.launch(args.steam_args, not args.no_default_args))
+    p_steam.set_defaults(
+        func=lambda args: steam.launch(args.steam_args, not args.no_default_args, extra_env=run.default_env())
+    )
     sub.add_parser("stop", help="Cierra Steam y todo proceso de Wine del prefijo.").set_defaults(
         func=lambda args: steam.stop()
     )
@@ -114,8 +116,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_sc = sub.add_parser("shortcut", help="Crea una .app en ~/Applications que abre el juego con metalrun run.")
     p_sc.add_argument("--name", default=shortcut.DEFAULT_NAME, help="Nombre de la app.")
-    p_sc.add_argument("run_args", nargs="*", metavar="ARG", help="Opciones para run (tras --), p. ej. -- --hud")
-    p_sc.set_defaults(func=lambda args: shortcut.create(args.name, args.run_args))
+    p_sc.add_argument(
+        "run_args", nargs="*", metavar="ARG", help="Opciones para run (tras --). Por defecto: --restart"
+    )
+    p_sc.set_defaults(func=lambda args: shortcut.create(args.name, args.run_args or ["--restart"]))
 
     p_engine = sub.add_parser("engine", help="Gestiona el motor (Wine + D3DMetal).")
     en_sub = p_engine.add_subparsers(dest="engine_command", required=True)

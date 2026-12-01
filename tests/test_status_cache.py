@@ -33,6 +33,12 @@ class CacheTest(unittest.TestCase):
         self.assertTrue(cache.is_exe_running("steam.exe", ps))
         self.assertFalse(cache.is_exe_running("GTA5.exe", "C:\\x\\PlayGTAV.exe\n"))
 
+    def test_is_exe_running_path_with_dash(self):
+        ps = "C:\\Juegos\\Grand Theft Auto V - Legacy\\GTA5.exe -scOfflineOnly\n"
+        self.assertTrue(cache.is_exe_running("GTA5.exe", ps))
+        # No confundir con un ejecutable que solo termina igual.
+        self.assertFalse(cache.is_exe_running("GTA5.exe", "C:\\x\\NoGTA5.exe\n"))
+
     def test_entries_and_size(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

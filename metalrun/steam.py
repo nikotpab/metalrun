@@ -8,6 +8,7 @@ el juego desde ahi). metalrun nunca maneja credenciales de Steam.
 from __future__ import annotations
 
 import hashlib
+import os
 import subprocess
 import time
 import urllib.request
@@ -121,7 +122,7 @@ def launch(extra: Optional[List[str]] = None, defaults: bool = True) -> int:
     with log.open("w") as fh:
         subprocess.Popen(
             [str(engine.wine_bin())] + steam_args(extra, defaults),
-            env=wine.wine_env(pfx, debug="err+all"),
+            env=wine.wine_env(pfx, debug=os.environ.get("METALRUN_WINEDEBUG", "-all")),
             cwd=str(steam_dir(pfx)),
             stdout=fh,
             stderr=subprocess.STDOUT,

@@ -1,0 +1,35 @@
+--- a/server/sock.c
++++ b/server/sock.c
+@@ -2777,7 +2777,32 @@
+                 errno = saved_errno;
+             }
+         }
++
++#ifdef __APPLE__
++        /* metalrun: macOS rechaza connect() UDP a puerto 0 (EADDRNOTAVAIL); Windows y Linux lo
++         * aceptan. Programas como Steam lo usan para averiguar la IP local con getsockname()
++         * (sin IP local el cliente de Steam nunca pide la lista de servidores CM). Un connect()
++         * UDP no envia nada: se reintenta con un puerto distinto de cero y peer_addr conserva
++         * el puerto 0 que pidio la aplicacion. */
++        if (ret < 0 && errno == EADDRNOTAVAIL && sock->type == WS_SOCK_DGRAM)
++        {
++            union unix_sockaddr retry_addr = unix_addr;
++            int port0 = 0;
+ 
++            if (retry_addr.addr.sa_family == AF_INET && !retry_addr.in.sin_port)
++            {
++                retry_addr.in.sin_port = htons( 9 );
++                port0 = 1;
++            }
++            else if (retry_addr.addr.sa_family == AF_INET6 && !retry_addr.in6.sin6_port)
++            {
++                retry_addr.in6.sin6_port = htons( 9 );
++                port0 = 1;
++            }
++            if (port0) ret = connect( unix_fd, &retry_addr.addr, unix_len );
++        }
++#endif
++
+         if (ret < 0 && errno != EINPROGRESS)
+         {
+             set_error( sock_get_ntstatus( errno ) );

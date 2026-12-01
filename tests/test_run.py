@@ -87,6 +87,15 @@ class ManifestTest(unittest.TestCase):
         self.assertFalse(run.is_fully_installed("sin flags"))
 
 
+class DefaultEnvTest(unittest.TestCase):
+    def test_default_env_matches_default_run(self):
+        # Steam abierto con default_env() no debe exigir reinicio para un run por defecto.
+        desired = run.game_env(run.resolve_fps(run.DEFAULT_PROFILE, None))
+        self.assertEqual(run.default_env(), desired)
+        session = dict(run.default_env(), WINEMSYNC="1")
+        self.assertEqual(run.env_differences(session, dict(desired, WINEMSYNC="1")), [])
+
+
 class LaunchArgsTest(unittest.TestCase):
     def test_default(self):
         self.assertEqual(run.launch_args("271590"), ["-applaunch", "271590"])

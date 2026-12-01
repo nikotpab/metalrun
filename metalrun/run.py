@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from metalrun import engine, steam, wine
+from metalrun import cache, engine, steam, wine
 
 GTA_V_LEGACY = "271590"
 
@@ -139,6 +139,12 @@ def _pmset() -> str:
     return "\n".join(out)
 
 
+def default_env() -> Dict[str, str]:
+    """Opciones del perfil por defecto: con ellas se abre Steam (metalrun steam) para que un
+    `metalrun run` posterior no tenga que reiniciarlo."""
+    return game_env(resolve_fps(DEFAULT_PROFILE, None))
+
+
 def launch_args(app: str, offline: bool = False) -> List[str]:
     """Argumentos de steam.exe: lo que va tras el AppID se le pasa al juego."""
     return ["-applaunch", app] + ([OFFLINE_ARG] if offline else [])
@@ -186,6 +192,9 @@ def run(
             # Misma configuracion: el segundo steam.exe solo reenvia -applaunch al que esta abierto.
             print(f"Lanzando app {app} en el Steam abierto...")
             return steam.launch(args, extra_env=env)
+        if cache.is_exe_running(cache.GTA_EXE, subprocess.run(["ps", "-axo", "command"], capture_output=True, text=True).stdout):
+            print("❌ GTA V ya esta abierto: cierralo antes de cambiar opciones (reiniciar Steam lo cerraria).")
+            return 1
         if not restart:
             print("⚠️  Steam ya esta abierto con otras opciones (el juego hereda las de Steam):")
             for d in diffs:

@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 from typing import List, Optional
 
-from metalrun import __version__, doctor, engine, storage
+from metalrun import __version__, doctor, engine, probe, storage
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -57,10 +57,16 @@ def build_parser() -> argparse.ArgumentParser:
         "update-d3dmetal", help="Instala D3DMetal desde tu dmg del Game Porting Toolkit (guarda copia)."
     )
     p_upd.add_argument("--dmg", metavar="RUTA", help="Ruta al dmg. Por defecto busca en Descargas/Escritorio.")
-    p_upd.set_defaults(func=lambda args: engine.update_d3dmetal(args.dmg))
+    p_upd.add_argument(
+        "--no-verify", action="store_true", help="No correr la prueba DirectX 11 despues de instalar."
+    )
+    p_upd.set_defaults(func=lambda args: engine.update_d3dmetal(args.dmg, verify=not args.no_verify))
     en_sub.add_parser("restore", help="Restaura el D3DMetal original del cask.").set_defaults(
         func=lambda args: engine.restore()
     )
+    en_sub.add_parser(
+        "probe", help="Prueba real de DirectX 11 (compila y ejecuta d3d11probe.exe; requiere mingw-w64)."
+    ).set_defaults(func=lambda args: probe.cmd())
 
     return parser
 

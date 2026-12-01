@@ -30,9 +30,23 @@ en Macs con Apple Silicon, orquestando Wine + D3DMetal (Game Porting Toolkit de 
 
 brew tap gcenx/wine && brew trust --cask gcenx/wine/game-porting-toolkit
 brew install --cask gcenx/wine/game-porting-toolkit  # Wine del Game Porting Toolkit
+./metalrun.sh engine status
+./metalrun.sh engine probe                           # prueba real de DirectX 11 (requiere mingw-w64)
 ./metalrun.sh engine update-d3dmetal                 # instala D3DMetal desde TU dmg del GPTK
-./metalrun.sh engine status | restore
+./metalrun.sh engine restore                         # vuelve al D3DMetal original del cask
 ```
+
+`engine update-d3dmetal` corre `engine probe` despues de instalar y **revierte solo** si DirectX 11
+deja de funcionar.
+
+### Compatibilidad del motor
+
+| Cask `game-porting-toolkit` | Wine | D3DMetal | `engine probe` |
+|---|---|---|---|
+| 3.0-3 | 7.7 | 3.0 (incluido) | ✅ OK |
+| 3.0-3 | 7.7 | 4.0b3 (GPTK 4.0 beta 3) | ❌ `d3d11.dll` no inicializa: requiere un Wine mas nuevo |
+
+Recomendado hoy: dejar el D3DMetal que trae el cask.
 
 Tests (Python 3.9+, sin dependencias):
 
@@ -45,7 +59,7 @@ python3 -m unittest
 | Fase | Contenido | Estado |
 |---|---|---|
 | 0 | Requisitos: Rosetta 2, Xcode CLT, GPTK, disco | Hecho (`doctor`) |
-| 1 | Almacenamiento (`storage`) y motor (`engine`): hecho. Prueba DX11 real con D3DMetal | En curso |
+| 1 | Almacenamiento (`storage`), motor (`engine`) y prueba DX11 real (`engine probe`) | Hecho |
 | 2 | CLI: `init`, `install`, `run`, perfiles de ajustes | Pendiente |
 | 3 | Pulido: logs, backend DXVK alternativo, `.app` para el Dock | Pendiente |
 | 4 | (Opcional) GTA V Enhanced (DX12) | Pendiente |
@@ -62,7 +76,8 @@ python3 -m unittest
 
 | Equipo | macOS | Juego | Resultado |
 |---|---|---|---|
-| Apple M5, 16 GB, SSD externo USB 3.1 (exFAT) | 27.2 | GTA V Legacy | `doctor` OK; juego pendiente (Fase 1) |
+| Apple M5, 16 GB, SSD externo USB 3.1 (exFAT) | 27.2 | `d3d11probe` | DX11 OK via D3DMetal 3.0, feature level 11_1 |
+| Apple M5, 16 GB, SSD externo USB 3.1 (exFAT) | 27.2 | GTA V Legacy | Pendiente (Fase 2) |
 
 ## Aviso legal
 

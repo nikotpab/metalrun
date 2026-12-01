@@ -73,6 +73,15 @@ def check_homebrew() -> Check:
     return Check("Homebrew", WARN, "No encontrado", "Se usara para instalar Wine en la Fase 1: https://brew.sh")
 
 
+def check_mingw() -> Check:
+    cc = shutil.which("x86_64-w64-mingw32-gcc")
+    if cc:
+        return Check("mingw-w64", OK, cc)
+    return Check(
+        "mingw-w64", WARN, "No encontrado (opcional)", "Necesario para `engine probe`: brew install mingw-w64"
+    )
+
+
 def find_gptk(search_dirs: Iterable[Path]) -> Optional[Path]:
     """Devuelve el .dmg de GPTK mas reciente (por fecha de modificacion) o None."""
     found: List[Path] = []
@@ -215,7 +224,7 @@ def exit_code(checks: Iterable[Check]) -> int:
 
 
 def run(disk: Optional[str] = None) -> int:
-    checks = [check_apple_silicon(), check_rosetta(), check_clt(), check_homebrew(), check_gptk()]
+    checks = [check_apple_silicon(), check_rosetta(), check_clt(), check_homebrew(), check_mingw(), check_gptk()]
     checks.extend(check_disks(disk))
 
     print("metalrun doctor - Fase 0\n")

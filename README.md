@@ -23,6 +23,10 @@ en Macs con Apple Silicon, orquestando Wine + D3DMetal (Game Porting Toolkit de 
 ```sh
 ./metalrun.sh doctor              # verifica requisitos; detecta discos externos
 ./metalrun.sh doctor --disk RUTA  # verifica un disco/carpeta concreto
+
+./metalrun.sh storage create --disk /Volumes/MiSSD   # prepara el almacenamiento
+./metalrun.sh storage status                         # estado y uso
+./metalrun.sh storage mount | unmount                # desmonta antes de expulsar el disco
 ```
 
 Tests (Python 3.9+, sin dependencias):
@@ -36,7 +40,7 @@ python3 -m unittest
 | Fase | Contenido | Estado |
 |---|---|---|
 | 0 | Requisitos: Rosetta 2, Xcode CLT, GPTK, disco | Hecho (`doctor`) |
-| 1 | Motor: Wine + D3DMetal, prueba con juego DX11 liviano | Pendiente |
+| 1 | Almacenamiento (`storage`) + motor Wine + D3DMetal, prueba con juego DX11 liviano | En curso |
 | 2 | CLI: `init`, `install`, `run`, perfiles de ajustes | Pendiente |
 | 3 | Pulido: logs, backend DXVK alternativo, `.app` para el Dock | Pendiente |
 | 4 | (Opcional) GTA V Enhanced (DX12) | Pendiente |

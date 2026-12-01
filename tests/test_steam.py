@@ -21,8 +21,10 @@ class SteamTest(unittest.TestCase):
         self.assertIn("Valve", steam.looks_like_valve_installer(b"MZ" + b"Nullsoft"))
 
     def test_steam_args(self):
-        self.assertEqual(steam.steam_args(), [r"C:\Program Files (x86)\Steam\steam.exe"])
+        exe = r"C:\Program Files (x86)\Steam\steam.exe"
+        self.assertEqual(steam.steam_args(), [exe, "-cef-disable-gpu", "-cef-disable-sandbox"])
         self.assertEqual(steam.steam_args(["-silent"])[-1], "-silent")
+        self.assertEqual(steam.steam_args(defaults=False), [exe])
 
     def test_is_installed(self):
         with tempfile.TemporaryDirectory() as d:

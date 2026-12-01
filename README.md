@@ -29,24 +29,30 @@ en Macs con Apple Silicon, orquestando Wine + D3DMetal (Game Porting Toolkit de 
 ./metalrun.sh storage mount | unmount                # desmonta antes de expulsar el disco
 
 brew tap gcenx/wine && brew trust --cask gcenx/wine/game-porting-toolkit
-brew install --cask gcenx/wine/game-porting-toolkit  # Wine del Game Porting Toolkit
-./metalrun.sh engine status
-./metalrun.sh engine probe                           # prueba real de DirectX 11 (requiere mingw-w64)
+brew install --cask gcenx/wine/game-porting-toolkit  # aporta las librerias x86_64 para compilar
+brew install bison flex gnutls freetype mingw-w64    # herramientas y headers de build
+./metalrun.sh engine build                           # compila Wine desde las fuentes de CrossOver (~1 h)
 ./metalrun.sh engine update-d3dmetal                 # instala D3DMetal desde TU dmg del GPTK
-./metalrun.sh engine restore                         # vuelve al D3DMetal original del cask
+./metalrun.sh engine probe                           # prueba real de DirectX 11
+
+./metalrun.sh init                                   # prefijo + Steam oficial de Valve
+./metalrun.sh steam                                  # abre Steam: inicia sesion e instala el juego
+./metalrun.sh stop                                   # cierra Steam y Wine
 ```
 
-`engine update-d3dmetal` corre `engine probe` despues de instalar y **revierte solo** si DirectX 11
-deja de funcionar.
+### Por que compilar Wine
 
-### Compatibilidad del motor
+| Motor | Steam 64-bit | D3DMetal |
+|---|---|---|
+| cask `game-porting-toolkit` 3.0-3 (Wine 7.7) | ❌ se cae en `BCryptGenRandom(BCRYPT_RNG_ALG_HANDLE)` | ✅ 3.0 / ❌ 4.0b3 |
+| Wine 11 de WineHQ | - | ❌ falta `macdrv_functions` (parche de CrossOver) |
+| **Wine de fuentes CrossOver 26.3.0 (Wine 11.0)** | ✅ UI y login con `-cef-disable-gpu -cef-disable-sandbox` | ✅ 4.0b3 |
 
-| Cask `game-porting-toolkit` | Wine | D3DMetal | `engine probe` |
-|---|---|---|---|
-| 3.0-3 | 7.7 | 3.0 (incluido) | ✅ OK |
-| 3.0-3 | 7.7 | 4.0b3 (GPTK 4.0 beta 3) | ❌ `d3d11.dll` no inicializa: requiere un Wine mas nuevo |
+`engine build` usa las fuentes LGPL que publica CodeWeavers, llvm-mingw para la parte Windows y las
+librerias x86_64 del cask para gnutls/freetype. Notas del build en
+`metalrun/scripts/build_crossover_wine.sh` (orden del PATH, SONAME de gnutls, imports diferidos).
 
-Recomendado hoy: dejar el D3DMetal que trae el cask.
+
 
 Tests (Python 3.9+, sin dependencias):
 
@@ -60,7 +66,7 @@ python3 -m unittest
 |---|---|---|
 | 0 | Requisitos: Rosetta 2, Xcode CLT, GPTK, disco | Hecho (`doctor`) |
 | 1 | Almacenamiento (`storage`), motor (`engine`) y prueba DX11 real (`engine probe`) | Hecho |
-| 2 | CLI: `init`, `install`, `run`, perfiles de ajustes | Pendiente |
+| 2 | Motor propio (`engine build`), Steam (`init`, `steam`, `stop`) | En curso: Steam OK, falta GTA |
 | 3 | Pulido: logs, backend DXVK alternativo, `.app` para el Dock | Pendiente |
 | 4 | (Opcional) GTA V Enhanced (DX12) | Pendiente |
 
@@ -77,7 +83,9 @@ python3 -m unittest
 | Equipo | macOS | Juego | Resultado |
 |---|---|---|---|
 | Apple M5, 16 GB, SSD externo USB 3.1 (exFAT) | 27.2 | `d3d11probe` | DX11 OK via D3DMetal 3.0, feature level 11_1 |
-| Apple M5, 16 GB, SSD externo USB 3.1 (exFAT) | 27.2 | GTA V Legacy | Pendiente (Fase 2) |
+| Apple M5, 16 GB, SSD externo USB 3.1 (exFAT) | 27.2 | `d3d11probe` | DX11 OK via D3DMetal 4.0b3 en Wine CrossOver 26.3.0 |
+| Apple M5, 16 GB, SSD externo USB 3.1 (exFAT) | 27.2 | Steam (64-bit) | UI y pantalla de login OK |
+| Apple M5, 16 GB, SSD externo USB 3.1 (exFAT) | 27.2 | GTA V Legacy | Pendiente |
 
 ## Aviso legal
 

@@ -118,5 +118,58 @@ class EngineTest(unittest.TestCase):
         self.assertEqual((target / "wine/x86_64-unix/ntdll.so").read_bytes(), b"wine")
 
 
+class EngineSelectionTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.old = os.environ.get(engine.config.CONFIG_ENV)
+        os.environ[engine.config.CONFIG_ENV] = str(self.root / "cfg")
+
+    def tearDown(self):
+        if self.old is None:
+            os.environ.pop(engine.config.CONFIG_ENV, None)
+        else:
+            os.environ[engine.config.CONFIG_ENV] = self.old
+        self.tmp.cleanup()
+
+    def test_default_is_gptk(self):
+        e = engine.current()
+        self.assertEqual(e.kind, engine.KIND_GPTK)
+        self.assertEqual(e.bundle, engine.APP)
+        self.assertEqual(e.env(), {})
+
+    def test_bin_prefers_wine64_then_wine(self):
+        bin_dir = self.root / "w" / "bin"
+        bin_dir.mkdir(parents=True)
+        e = engine.Engine(engine.KIND_CROSSOVER, self.root / "w")
+        self.assertEqual(e.bin.name, "wine")
+        (bin_dir / "wine64").write_bytes(b"")
+        self.assertEqual(e.bin.name, "wine64")
+
+    def test_use_crossover_requires_built_engine(self):
+        self.assertEqual(engine.use(engine.KIND_CROSSOVER, "99.0"), 1)
+        dest = engine.crossover_engine_dir("99.0")
+        (dest / "bin").mkdir(parents=True)
+        self.assertEqual(engine.use(engine.KIND_CROSSOVER, "99.0"), 0)
+        e = engine.current()
+        self.assertEqual((e.kind, e.root), (engine.KIND_CROSSOVER, dest))
+        self.assertIsNone(e.bundle)
+        self.assertTrue(e.env()["DYLD_FALLBACK_LIBRARY_PATH"].startswith(str(dest / "lib")))
+        engine.use(engine.KIND_GPTK)
+        self.assertEqual(engine.current().kind, engine.KIND_GPTK)
+
+    def test_prefix_path_per_engine(self):
+        from metalrun import wine
+
+        root = self.root / "store"
+        self.assertEqual(wine.prefix_path(root, "steam"), root / "prefixes" / "steam")
+        (engine.crossover_engine_dir("99.0") / "bin").mkdir(parents=True)
+        engine.use(engine.KIND_CROSSOVER, "99.0")
+        self.assertEqual(wine.prefix_path(root, "steam"), root / "prefixes" / "steam-crossover")
+
+    def test_build_rejects_work_dir_with_spaces(self):
+        self.assertEqual(engine.build(str(self.root / "con espacio")), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

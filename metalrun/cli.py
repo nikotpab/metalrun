@@ -51,9 +51,14 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser(
         "init", help="Crea el prefijo e instala Steam para Windows (instalador oficial de Valve)."
     ).set_defaults(func=lambda args: steam.init())
-    sub.add_parser("steam", help="Abre Steam para iniciar sesion e instalar el juego.").set_defaults(
-        func=lambda args: steam.launch()
+    p_steam = sub.add_parser("steam", help="Abre Steam para iniciar sesion e instalar el juego.")
+    p_steam.add_argument(
+        "--no-default-args",
+        action="store_true",
+        help=f"No pasar {' '.join(steam.DEFAULT_ARGS)} (necesarios para que la UI no se caiga).",
     )
+    p_steam.add_argument("steam_args", nargs="*", metavar="ARG", help="Argumentos extra para steam.exe (tras --).")
+    p_steam.set_defaults(func=lambda args: steam.launch(args.steam_args, not args.no_default_args))
     sub.add_parser("stop", help="Cierra Steam y todo proceso de Wine del prefijo.").set_defaults(
         func=lambda args: steam.stop()
     )
@@ -77,6 +82,28 @@ def build_parser() -> argparse.ArgumentParser:
     en_sub.add_parser(
         "probe", help="Prueba real de DirectX 11 (compila y ejecuta d3d11probe.exe; requiere mingw-w64)."
     ).set_defaults(func=lambda args: probe.cmd())
+
+    p_build = en_sub.add_parser(
+        "build", help="Compila Wine desde las fuentes de CrossOver (necesario para Steam + D3DMetal)."
+    )
+    p_build.add_argument(
+        "--work-dir", metavar="RUTA", help="Carpeta de trabajo sin espacios. Por defecto <almacenamiento>/build."
+    )
+    p_build.add_argument(
+        "--version", default=engine.DEFAULT_CROSSOVER_VERSION, help="Version de las fuentes de CrossOver."
+    )
+    p_build.add_argument(
+        "--step",
+        choices=["all", "download", "configure", "make", "install"],
+        default="all",
+        help="Ejecuta solo un paso del build.",
+    )
+    p_build.set_defaults(func=lambda args: engine.build(args.work_dir, args.version, args.step))
+
+    p_use = en_sub.add_parser("use", help="Elige el motor activo.")
+    p_use.add_argument("kind", choices=[engine.KIND_GPTK, engine.KIND_CROSSOVER])
+    p_use.add_argument("--version", default=engine.DEFAULT_CROSSOVER_VERSION)
+    p_use.set_defaults(func=lambda args: engine.use(args.kind, args.version))
 
     return parser
 

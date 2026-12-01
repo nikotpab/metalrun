@@ -20,6 +20,9 @@ SETUP_URL = "https://cdn.akamai.steamstatic.com/client/installer/SteamSetup.exe"
 PREFIX_NAME = "steam"
 STEAM_DIR_WIN = r"C:\Program Files (x86)\Steam"
 STEAM_EXE_WIN = STEAM_DIR_WIN + r"\steam.exe"
+# El proceso GPU de steamwebhelper (CEF) se cae en Wine/macOS (c0000005, 3 reinicios y Steam
+# apaga la UI). Con estos flags oficiales del cliente la UI renderiza por software y es estable.
+DEFAULT_ARGS = ["-cef-disable-gpu", "-cef-disable-sandbox"]
 # Marca que deben tener los instaladores de Valve (certificado Authenticode embebido).
 VALVE_MARKER = b"Valve Corp."
 
@@ -46,8 +49,8 @@ def looks_like_valve_installer(data: bytes) -> Optional[str]:
     return None
 
 
-def steam_args(extra: Optional[List[str]] = None) -> List[str]:
-    return [STEAM_EXE_WIN] + list(extra or [])
+def steam_args(extra: Optional[List[str]] = None, defaults: bool = True) -> List[str]:
+    return [STEAM_EXE_WIN] + (DEFAULT_ARGS if defaults else []) + list(extra or [])
 
 
 # --- Operaciones ---------------------------------------------------------------
@@ -106,7 +109,7 @@ def logs_dir() -> Path:
     return d
 
 
-def launch(extra: Optional[List[str]] = None) -> int:
+def launch(extra: Optional[List[str]] = None, defaults: bool = True) -> int:
     """Abre el cliente de Steam en segundo plano y devuelve enseguida."""
     pfx = prefix()
     if pfx is None:
@@ -117,7 +120,7 @@ def launch(extra: Optional[List[str]] = None) -> int:
     log = logs_dir() / f"steam-{time.strftime('%Y%m%d-%H%M%S')}.log"
     with log.open("w") as fh:
         subprocess.Popen(
-            [str(engine.wine_bin())] + steam_args(extra),
+            [str(engine.wine_bin())] + steam_args(extra, defaults),
             env=wine.wine_env(pfx, debug="err+all"),
             cwd=str(steam_dir(pfx)),
             stdout=fh,

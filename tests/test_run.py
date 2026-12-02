@@ -99,6 +99,17 @@ class SessionDiffTest(unittest.TestCase):
         # Una sesion de Steam anterior a esta opcion no la tiene: tambien hay que reiniciar.
         self.assertEqual(len(run.env_differences(env, dict(env, METALRUN_RETINA="1"))), 1)
 
+    def test_leftover_crash_reporters(self):
+        ps = """  PID COMMAND
+46620 C:\\Program Files (x86)\\Steam\\steam.exe -cef-disable-gpu
+85547 C:\\Program Files (x86)\\Steam\\steamerrorreporter64.exe -pid=2684
+85552 winedbg --auto 3060 528
+85554 C:\\windows\\system32\\conhost.exe --server 0x30
+90001 /bin/zsh -c grep winedbg --auto
+"""
+        self.assertEqual(run.leftover_crash_reporters(ps), [85547, 85552])
+        self.assertEqual(run.leftover_crash_reporters("  PID COMMAND\n46620 steam.exe\n"), [])
+
     def test_unknown_session_requires_restart(self):
         self.assertEqual(len(run.env_differences(None, {})), 1)
 

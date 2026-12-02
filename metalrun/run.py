@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import os
 import re
+import signal
 import subprocess
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -105,6 +107,50 @@ def env_differences(session: Optional[Dict[str, str]], desired: Dict[str, str]) 
         if session.get(key) != desired.get(key):
             diffs.append(f"{key}: {session.get(key, '-')} -> {desired.get(key, '-')}")
     return diffs
+
+
+CRASH_REPORTER_EXE = "steamerrorreporter64.exe"
+AUTO_DEBUGGER = re.compile(r"^winedbg\s+--auto\b")
+
+
+def leftover_crash_reporters(ps_output: str) -> List[int]:
+    """PIDs del informador de errores de Steam y de winedbg que quedaron colgados.
+
+    Al arrancar, GTA V a veces dispara una asercion de Steam: Steam abre su informador, el informador
+    se cae dentro de Wine y queda en manos de winedbg (asi el juego sigue). Steam lo cuenta como
+    parte del juego y, mientras exista, no deja volver a abrirlo (AppError_16). Solo se cierran con
+    el juego ya cerrado. `ps_output` es la salida de `ps -axo pid,command`.
+    """
+    pids = []
+    for line in ps_output.splitlines():
+        parts = line.strip().split(None, 1)
+        if len(parts) == 2 and parts[0].isdigit():
+            if cache.is_exe_running(CRASH_REPORTER_EXE, parts[1]) or AUTO_DEBUGGER.match(parts[1]):
+                pids.append(int(parts[0]))
+    return pids
+
+
+def close_leftover_crash_reporters(timeout: float = 30) -> None:
+    """Cierra los informadores colgados (si el juego no esta abierto) y espera a que Steam lo note."""
+    ps = subprocess.run(["ps", "-axo", "pid,command"], capture_output=True, text=True).stdout
+    if cache.is_exe_running(cache.GTA_EXE, ps):
+        return
+    pids = leftover_crash_reporters(ps)
+    if not pids:
+        return
+    print("Cerrando el informador de errores de Steam que quedo colgado (si no, Steam no deja abrir el juego)...")
+    log = steam.steam_dir(steam.prefix()) / "logs" / "console_log.txt" if steam.prefix() else None
+    before = log.read_text(errors="replace").count("Game process removed") if log and log.exists() else 0
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if log and log.exists() and log.read_text(errors="replace").count("Game process removed") > before:
+            return
+        time.sleep(1)
 
 
 def parse_state_flags(acf_text: str) -> Optional[int]:
@@ -230,6 +276,8 @@ def run(
         diffs = env_differences(steam.load_session(), desired)
         if not diffs:
             # Misma configuracion: el segundo steam.exe solo reenvia -applaunch al que esta abierto.
+            if app == GTA_V_LEGACY:
+                close_leftover_crash_reporters()
             print(f"Lanzando app {app} en el Steam abierto...")
             return steam.launch(args, extra_env=env)
         if cache.is_exe_running(cache.GTA_EXE, subprocess.run(["ps", "-axo", "command"], capture_output=True, text=True).stdout):

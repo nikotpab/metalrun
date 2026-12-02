@@ -76,6 +76,7 @@ Las opciones de `run` se heredan del proceso de Steam: si Steam ya esta abierto 
 | FPS bajos | Conecta el cargador y quita el modo de bajo consumo (`metalrun status` lo avisa); `metalrun tune rendimiento` |
 | Tirones | La primera partida compila shaders (van a menos). `run` avisa si queda poca memoria libre: cierra navegador, Teams, Outlook. Mide con `run --perf` + `metalrun perf` |
 | Imagen con dientes de sierra / sin pantalla completa | `metalrun tune` (modo Retina y pantalla completa nativa) y `metalrun run --restart`; en el juego, Configuracion > Graficos > Tipo de pantalla |
+| `metalrun run` no abre el juego (Steam: `AppError_16`) | Un informador de errores de Steam quedo colgado de la partida anterior y Steam lo cuenta como parte del juego. `run` lo cierra solo si GTA V no esta abierto; a mano: `metalrun stop` |
 | La camara va mas rapida que antes | Con el modo Retina el raton cuenta en pixeles: baja la sensibilidad en Ajustes > Raton del juego |
 | El juego no entra en pantalla completa de macOS (cursor de macOS encima, barra de menu o Dock visibles) | Si abrio detras de otra ventana, haz clic en el. `metalrun run` activa la pantalla completa nativa si no se configuro otra cosa y `metalrun tune` la vuelve a activar; Wine la lee al abrir el juego. Requiere el motor con el parche (`metalrun engine build`) |
 | "The Rockstar Games Launcher failed to initialize" | `metalrun rockstar` (run ya lo aplica): el launcher necesita el Direct3D de Wine, no D3DMetal |
@@ -101,6 +102,7 @@ Parches de metalrun sobre CrossOver (`metalrun/scripts/patches/`):
 | `ntdll-querydirectoryobject-boolean-macos` | `GetLogicalDrives` en bucle infinito (pagina Storage de Steam, Rockstar Games Launcher colgado en el logo): el clang de Apple lee el BOOLEAN `restart` con 32 bits y la basura de la pila lo vuelve TRUE |
 | `server-udp-connect-port0-macos` | macOS rechaza `connect()` UDP a puerto 0; Steam no obtiene la IP local y nunca conecta a sus servidores |
 | `winemac-native-fullscreen` | La "pantalla completa" de D3DMetal es una ventana sin bordes encima del escritorio, y capturar las pantallas apaga las demas y desactiva los gestos. Agrega la opcion `NativeFullscreen`: esa ventana entra en la pantalla completa nativa de macOS (Space propio). Si el Space es mas chico que la pantalla (notch), el juego conserva su marco y se muestra escalado, con el raton convertido: informarle el marco del Space hacia que GTA volviera a pedir la pantalla entera sin fin (imagen que se estira y se corta) |
+| `kernelbase-hide-auto-debugger` | Al arrancar, GTA V a veces dispara una asercion de Steam; el informador de errores de Steam se cae en Wine y `winedbg` abria una consola que sacaba al juego de su pantalla completa. La consola queda oculta (el informador sigue en manos de winedbg: si muere, GTA se cierra con el) |
 | `winemac-d3dmetal-destroy-deadlock` | Juego colgado en pantalla negra al arrancar: `macdrv_DestroyWindow` liberaba las superficies de D3DMetal con el candado de la ventana tomado, en orden inverso al de `client_surface_present`; si GTA cerraba una ventana auxiliar mientras presentaba un cuadro, los dos hilos se esperaban para siempre |
 
 

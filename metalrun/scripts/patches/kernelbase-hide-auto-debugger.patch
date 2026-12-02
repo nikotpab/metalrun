@@ -1,0 +1,15 @@
+--- a/dlls/kernelbase/debug.c
++++ b/dlls/kernelbase/debug.c
+@@ -648,7 +648,11 @@
+     memset( &startup, 0, sizeof(startup) );
+     startup.cb = sizeof(startup);
+     startup.dwFlags = STARTF_USESHOWWINDOW;
+-    startup.wShowWindow = SW_SHOWNORMAL;
++    /* metalrun: el depurador automatico (winedbg --auto) escribe en una consola nueva y conhost
++       hereda este modo para su ventana. Visible, pasaba al frente y sacaba al juego de su pantalla
++       completa (p. ej. cuando el informador de errores de Steam se cae al arrancar GTA V); oculta,
++       el proceso que se cayo queda igual en manos del depurador. */
++    startup.wShowWindow = autostart ? SW_HIDE : SW_SHOWNORMAL;
+     ret = CreateProcessW( NULL, cmdline, NULL, NULL, TRUE, CREATE_UNICODE_ENVIRONMENT, env, NULL, &startup, &info );
+     FreeEnvironmentStringsW( env );
+ 

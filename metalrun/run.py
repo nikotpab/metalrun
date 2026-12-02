@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from metalrun import cache, engine, rockstar, steam, wine
+from metalrun import cache, debugger, engine, fullscreen, rockstar, steam, wine
 
 GTA_V_LEGACY = "271590"
 
@@ -215,8 +215,13 @@ def run(
     for w in power_warnings(_pmset()) + memory_warnings(_memory_pressure()):
         print(f"⚠️  {w}")
 
-    if app == GTA_V_LEGACY and not rockstar.ensure():
-        print("⚠️  No se pudo preparar el Rockstar Games Launcher; el juego puede no arrancar")
+    if app == GTA_V_LEGACY:
+        if not rockstar.ensure():
+            print("⚠️  No se pudo preparar el Rockstar Games Launcher; el juego puede no arrancar")
+        if not fullscreen.ensure():
+            print("⚠️  No se pudo activar la pantalla completa nativa; el juego funcionara igual")
+        if not debugger.ensure():
+            print("⚠️  No se pudo desactivar el depurador de Wine: si algo se cae puede abrirse una consola")
 
     args = launch_args(app, offline)
     if steam.is_running():

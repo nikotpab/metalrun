@@ -18,13 +18,12 @@ El juego no cambia: GTA5.exe usa D3DMetal como siempre.
 from __future__ import annotations
 
 import hashlib
-import re
 import shutil
-import tempfile
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import List, Optional
 
-from metalrun import engine, steam, wine
+from metalrun import engine, registry, steam
+from metalrun.registry import parse_section as parse_reg_section, reg_file  # noqa: F401 (API publica)
 
 BUILTIN_MARKER = b"Wine builtin DLL"
 MARKER_OFFSET = 0x40
@@ -38,7 +37,7 @@ APP_DLL_KEY = APP_KEY + r"\DllOverrides"
 APP_D3D_KEY = APP_KEY + r"\Direct3D"
 
 # (clave bajo HKCU, valor, dato). "" desactiva la DLL.
-REGISTRY: List[Tuple[str, str, str]] = [
+REGISTRY: List[registry.Entry] = [
     (GLOBAL_KEY, "d3d11", "builtin"),
     (GLOBAL_KEY, "dxgi", "builtin"),
     (APP_DLL_KEY, "d3d11", "native,builtin"),
@@ -68,47 +67,8 @@ def strip_builtin_marker(data: bytes) -> bytes:
     return bytes(out)
 
 
-def _reg_key_header(key: str) -> str:
-    return "[" + key.replace("\\", "\\\\") + "]"
-
-
-def parse_reg_section(reg_text: str, key: str) -> Dict[str, str]:
-    """Valores de cadena de una clave en user.reg (formato de Wine). {} si no existe."""
-    header = _reg_key_header(key).lower()
-    values: Dict[str, str] = {}
-    inside = False
-    for line in reg_text.splitlines():
-        if line.startswith("["):
-            inside = line.lower().split("]")[0] + "]" == header
-            continue
-        if inside:
-            m = re.match(r'^"((?:[^"\\]|\\.)*)"="((?:[^"\\]|\\.)*)"$', line)
-            if m:
-                values[m.group(1).lower()] = m.group(2).replace("\\\\", "\\")
-    return values
-
-
-def missing_registry(reg_text: str) -> List[Tuple[str, str, str]]:
-    sections: Dict[str, Dict[str, str]] = {}
-    out = []
-    for key, name, data in REGISTRY:
-        vals = sections.setdefault(key, parse_reg_section(reg_text, key))
-        if vals.get(name.lower()) != data:
-            out.append((key, name, data))
-    return out
-
-
-def reg_file(entries: List[Tuple[str, str, str]]) -> str:
-    lines = ["REGEDIT4", ""]
-    current = None
-    for key, name, data in entries:
-        if key != current:
-            if current is not None:
-                lines.append("")
-            lines.append("[HKEY_CURRENT_USER\\" + key + "]")
-            current = key
-        lines.append(f'"{name}"="{data}"')
-    return "\n".join(lines) + "\n"
+def missing_registry(reg_text: str) -> List[registry.Entry]:
+    return registry.missing(REGISTRY, reg_text)
 
 
 # --- Operaciones ---------------------------------------------------------------
@@ -146,17 +106,6 @@ def _install_dlls(prefix: Path) -> List[str]:
     return changed
 
 
-def _import_registry(prefix: Path, entries: List[Tuple[str, str, str]]) -> bool:
-    with tempfile.NamedTemporaryFile("w", suffix=".reg", delete=False, encoding="utf-8") as f:
-        f.write(reg_file(entries))
-        path = Path(f.name)
-    try:
-        res = wine.run(prefix, ["regedit", "/S", str(path)], timeout=120)
-        return res.returncode == 0
-    finally:
-        path.unlink(missing_ok=True)
-
-
 def ensure(prefix: Optional[Path] = None, quiet: bool = False) -> bool:
     """Aplica el arreglo si falta. Idempotente; True si quedo aplicado (o no hace falta)."""
     if not needed():
@@ -165,12 +114,11 @@ def ensure(prefix: Optional[Path] = None, quiet: bool = False) -> bool:
     if prefix is None:
         return False
     changed = _install_dlls(prefix)
-    user_reg = prefix / "user.reg"
-    missing = missing_registry(user_reg.read_text(errors="replace") if user_reg.exists() else "")
-    if missing and not _import_registry(prefix, missing):
+    written = registry.apply(prefix, REGISTRY)
+    if written is None:
         print("❌ No se pudo escribir el registro para el Rockstar Games Launcher")
         return False
-    if (changed or missing) and not quiet:
+    if (changed or written) and not quiet:
         print("✅ Rockstar Games Launcher: Direct3D de Wine para el launcher (el juego sigue en D3DMetal)")
     return True
 
@@ -186,15 +134,9 @@ def undo(prefix: Optional[Path] = None) -> int:
             backup.replace(s32 / f"{name}.dll")
     lines = ["REGEDIT4", "", "[-HKEY_CURRENT_USER\\" + APP_KEY + "]", "", "[HKEY_CURRENT_USER\\" + GLOBAL_KEY + "]"]
     lines += [f'"{n}"=-' for n in WINE_D3D_DLLS]
-    with tempfile.NamedTemporaryFile("w", suffix=".reg", delete=False, encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
-        path = Path(f.name)
-    try:
-        res = wine.run(prefix, ["regedit", "/S", str(path)], timeout=120)
-    finally:
-        path.unlink(missing_ok=True)
-    print("✅ Arreglo del Rockstar Games Launcher deshecho" if res.returncode == 0 else "❌ regedit fallo")
-    return 0 if res.returncode == 0 else 1
+    ok = registry.import_text(prefix, "\n".join(lines) + "\n")
+    print("✅ Arreglo del Rockstar Games Launcher deshecho" if ok else "❌ regedit fallo")
+    return 0 if ok else 1
 
 
 def cmd(undo_fix: bool = False) -> int:

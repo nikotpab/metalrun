@@ -58,8 +58,10 @@ brew install bison flex gnutls freetype mingw-w64    # herramientas y headers de
 | msync (motor CrossOver) | activado | Sincronizacion entre hilos ~3x mas rapida (ping-pong de eventos: 19.5 -> 6.6 us). `METALRUN_MSYNC=0` lo apaga |
 | Perfil `equilibrado` | tope 60 FPS | Pantalla de 60 Hz y equipo sin ventilador: >60 no se ve y provoca estrangulamiento termico. `--profile rendimiento` quita el tope, `bateria` lo baja a 30 |
 | Overlay de Steam en el juego | desactivado | Fuente comun de caidas y perdida de FPS bajo Wine (`SteamNoOverlayUIDrawing=1`; `--overlay` lo mantiene) |
-| `tune equilibrado` | pantalla completa a resolucion nativa (p. ej. 2560x1664), VSync on, DX11, FXAA, anisotropico x16, sombras suaves, efectos medios | Medido con `run --perf` en un MacBook Air M5: 60 FPS estables, 1% bajo 59. El escritorio de Wine mide en puntos (1470x956): a ese tamano la imagen se ve con dientes de sierra. `tune calidad` sube efectos, `tune rendimiento` usa la resolucion del escritorio |
+| `tune equilibrado` | pantalla completa a resolucion nativa (p. ej. 2560x1664; con notch, la zona debajo: 2560x1600), VSync on, DX11, FXAA, anisotropico x16, sombras suaves, efectos medios | Medido con `run --perf` en un MacBook Air M5: 60 FPS estables, 1% bajo 59. El escritorio de Wine mide en puntos (1470x956): a ese tamano la imagen se ve con dientes de sierra. `tune calidad` sube efectos, `tune rendimiento` usa la resolucion del escritorio |
 | VSync del juego | activado | Sin VSync los fotogramas no van alineados al refresco y hay saltos aunque vaya a 60 FPS |
+| Pantalla completa nativa de macOS (solo `GTA5.exe`) | activada | D3DMetal muestra la "pantalla completa" como una ventana sin bordes del tamano del escritorio. Con el parche `winemac-native-fullscreen` esa ventana entra en la pantalla completa de macOS, en su propio Space: los gestos del trackpad, Cmd+Tab y las demas pantallas siguen funcionando, sin barra de menu, Dock ni cursor de macOS encima. En Macs con notch el Space queda debajo de la camara: el juego sigue creyendo que ocupa la pantalla entera y macOS lo muestra escalado a esa zona, sin deformar; `tune` usa el modo 16:10 que le corresponde (2560x1600 en un MacBook Air de 13"). `tune --pantalla ventana` la quita |
+| Depurador de Wine al caerse un proceso | desactivado | Al arrancar, GTA V a veces dispara una asercion de Steam; el informador de errores de Steam se cae en Wine y `winedbg` abria una consola que sacaba al juego de la pantalla completa |
 
 Las opciones de `run` se heredan del proceso de Steam: si Steam ya esta abierto con otras, `run` pide
 `--restart` (cierre ordenado con `steam.exe -shutdown`; las descargas se retoman solas).
@@ -74,6 +76,7 @@ Las opciones de `run` se heredan del proceso de Steam: si Steam ya esta abierto 
 | FPS bajos | Conecta el cargador y quita el modo de bajo consumo (`metalrun status` lo avisa); `metalrun tune rendimiento` |
 | Tirones | La primera partida compila shaders (van a menos). `run` avisa si queda poca memoria libre: cierra navegador, Teams, Outlook. Mide con `run --perf` + `metalrun perf` |
 | Imagen con dientes de sierra / sin pantalla completa | `metalrun tune` (pantalla completa nativa); en el juego, Configuracion > Graficos > Tipo de pantalla |
+| El juego no entra en pantalla completa de macOS (cursor de macOS encima, barra de menu o Dock visibles) | Si abrio detras de otra ventana, haz clic en el. `metalrun run` activa la pantalla completa nativa si no se configuro otra cosa y `metalrun tune` la vuelve a activar; Wine la lee al abrir el juego. Requiere el motor con el parche (`metalrun engine build`) |
 | "The Rockstar Games Launcher failed to initialize" | `metalrun rockstar` (run ya lo aplica): el launcher necesita el Direct3D de Wine, no D3DMetal |
 | Expulsar el SSD | `metalrun stop` y luego `metalrun storage unmount` (se niega si Wine sigue usando la imagen) |
 
@@ -96,6 +99,8 @@ Parches de metalrun sobre CrossOver (`metalrun/scripts/patches/`):
 | `kernelbase-cef-in-process-gpu` | UI de Steam negra y ventana del Rockstar Games Launcher invisible: el proceso GPU de CEF compone en una ventana de otro proceso |
 | `ntdll-querydirectoryobject-boolean-macos` | `GetLogicalDrives` en bucle infinito (pagina Storage de Steam, Rockstar Games Launcher colgado en el logo): el clang de Apple lee el BOOLEAN `restart` con 32 bits y la basura de la pila lo vuelve TRUE |
 | `server-udp-connect-port0-macos` | macOS rechaza `connect()` UDP a puerto 0; Steam no obtiene la IP local y nunca conecta a sus servidores |
+| `winemac-native-fullscreen` | La "pantalla completa" de D3DMetal es una ventana sin bordes encima del escritorio, y capturar las pantallas apaga las demas y desactiva los gestos. Agrega la opcion `NativeFullscreen`: esa ventana entra en la pantalla completa nativa de macOS (Space propio). Si el Space es mas chico que la pantalla (notch), el juego conserva su marco y se muestra escalado, con el raton convertido: informarle el marco del Space hacia que GTA volviera a pedir la pantalla entera sin fin (imagen que se estira y se corta) |
+| `winemac-d3dmetal-destroy-deadlock` | Juego colgado en pantalla negra al arrancar: `macdrv_DestroyWindow` liberaba las superficies de D3DMetal con el candado de la ventana tomado, en orden inverso al de `client_surface_present`; si GTA cerraba una ventana auxiliar mientras presentaba un cuadro, los dos hilos se esperaban para siempre |
 
 
 

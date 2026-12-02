@@ -134,7 +134,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--pantalla",
         choices=list(tune.PANTALLAS),
         default=tune.PANTALLA_COMPLETA,
-        help="completa: pantalla completa a resolucion nativa (por defecto); ventana: sin bordes.",
+        help="completa: pantalla completa nativa de macOS a resolucion nativa (por defecto); ventana: sin bordes.",
     )
     p_tune.add_argument("--dry-run", action="store_true", help="Muestra los cambios sin escribir.")
     p_tune.add_argument("--restore", action="store_true", help="Vuelve al settings.xml original.")

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from metalrun import cache, debugger, engine, fullscreen, rockstar, steam, wine
+from metalrun import cache, engine, fullscreen, retina, rockstar, steam, wine
 
 GTA_V_LEGACY = "271590"
 
@@ -23,6 +23,7 @@ STATE_FULLY_INSTALLED = 4
 
 # Variables que metalrun gestiona en la sesion de Steam (las que hereda el juego).
 MANAGED_KEYS = (
+    retina.ENV_KEY,
     "D3DM_MAX_FPS",
     "ROSETTA_ADVERTISE_AVX",
     "D3DM_ENABLE_METALFX",
@@ -211,6 +212,8 @@ def run(
     except ValueError as e:
         print(f"❌ {e}")
         return 1
+    # El modo Retina (metalrun tune) vale para todo el prefijo: si cambio, hay que reiniciar Steam.
+    env[retina.ENV_KEY] = retina.session_value()
 
     for w in power_warnings(_pmset()) + memory_warnings(_memory_pressure()):
         print(f"⚠️  {w}")
@@ -220,8 +223,6 @@ def run(
             print("⚠️  No se pudo preparar el Rockstar Games Launcher; el juego puede no arrancar")
         if not fullscreen.ensure():
             print("⚠️  No se pudo activar la pantalla completa nativa; el juego funcionara igual")
-        if not debugger.ensure():
-            print("⚠️  No se pudo desactivar el depurador de Wine: si algo se cae puede abrirse una consola")
 
     args = launch_args(app, offline)
     if steam.is_running():

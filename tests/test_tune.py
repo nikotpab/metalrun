@@ -104,6 +104,26 @@ class VideoTest(unittest.TestCase):
         self.assertEqual(tune.below_notch((2880, 1864)), (2880, 1800))  # MacBook Air 15"
         self.assertEqual(tune.below_notch((1920, 1080)), (1920, 1080))  # 16:9, nada que recortar
 
+    def test_retina_uses_full_native_resolution(self):
+        notch = tune.Display(native=(2560, 1664), desktop=(1280, 832), refresh=60, notch=True)
+        # Con Retina la ventana del modo debe cubrir la pantalla entera para entrar en su Space.
+        for pantalla in (tune.PANTALLA_COMPLETA, tune.PANTALLA_VENTANA):
+            for resolution in ("nativa", "escritorio"):
+                v = tune.video_settings(notch, pantalla, resolution, retina_mode=True)
+                self.assertEqual((v[("video", "ScreenWidth")], v[("video", "ScreenHeight")]), ("2560", "1664"))
+                self.assertEqual(v[("video", "RefreshRate")], "60")
+
+    def test_retina_frame_scaling_per_preset(self):
+        sampling = lambda preset, retina_mode: tune.settings_for(preset, "completa", AIR, retina_mode)[
+            ("graphics", "SamplingMode")
+        ]
+        self.assertEqual(sampling("equilibrado", True), tune.SAMPLING_HALF)
+        self.assertEqual(sampling("rendimiento", True), tune.SAMPLING_HALF)
+        self.assertEqual(sampling("calidad", True), tune.SAMPLING_NATIVE)
+        # Sin Retina el juego ya se dibuja en puntos: sin escalado extra.
+        for preset in tune.PRESETS:
+            self.assertEqual(sampling(preset, False), "0")
+
     def test_unknown_display_keeps_resolution(self):
         v = tune.video_settings(None, tune.PANTALLA_COMPLETA, "nativa")
         self.assertNotIn(("video", "ScreenWidth"), v)

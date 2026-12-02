@@ -136,10 +136,17 @@ def build_parser() -> argparse.ArgumentParser:
         default=tune.PANTALLA_COMPLETA,
         help="completa: pantalla completa nativa de macOS a resolucion nativa (por defecto); ventana: sin bordes.",
     )
+    p_tune.add_argument(
+        "--sin-retina",
+        action="store_true",
+        help="No activa el modo Retina de Wine: el juego se dibuja en puntos y macOS lo duplica (pixelado).",
+    )
     p_tune.add_argument("--dry-run", action="store_true", help="Muestra los cambios sin escribir.")
     p_tune.add_argument("--restore", action="store_true", help="Vuelve al settings.xml original.")
     p_tune.set_defaults(
-        func=lambda args: tune.restore() if args.restore else tune.tune(args.preset, args.pantalla, args.dry_run)
+        func=lambda args: tune.restore()
+        if args.restore
+        else tune.tune(args.preset, args.pantalla, args.dry_run, not args.sin_retina)
     )
 
     p_sc = sub.add_parser("shortcut", help="Crea una .app en ~/Applications que abre el juego con metalrun run.")

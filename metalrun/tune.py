@@ -4,17 +4,22 @@ GTA V crea `Documents/Rockstar Games/GTA V/settings.xml` en el primer arranque. 
 nodos que YA existen en ese archivo (nunca inventa nodos) y guarda una copia del original.
 
 Criterios:
-- Pantalla completa a la resolucion nativa del panel (por defecto). D3DMetal ofrece los modos de
-  pixeles reales (p. ej. 2560x1664 en un MacBook Air de 13") pero no cambia el modo de la pantalla:
-  muestra el juego en una ventana del tamano del escritorio, que en una pantalla Retina tiene el
-  doble de pixeles que de puntos. Renderizar a la resolucion nativa evita los dientes de sierra de
-  renderizar al tamano en puntos (p. ej. 1470x956). Ademas tune activa para GTA5.exe la pantalla
-  completa nativa de macOS (ver fullscreen.py): Space propio, sin barra de menu, Dock ni cursor de
-  macOS encima, con los gestos y las demas pantallas funcionando. `--pantalla ventana` usa ventana
-  sin bordes al tamano del escritorio, sin Space propio.
-- En Macs con notch la pantalla completa nativa deja el juego debajo de la camara: tune usa el modo
-  16:10 que macOS ofrece para esa zona (p. ej. 2560x1600 en un MacBook Air de 13") en vez de estirar
-  la imagen.
+- Modo Retina de Wine (por defecto, ver retina.py). Sin el, Windows ve el escritorio en puntos
+  (1280x832 en un MacBook Air de 13"): aunque settings.xml pida 2560x1600, GTA entrega cuadros del
+  tamano de su ventana en puntos y macOS duplica cada pixel (dientes de sierra). Con Retina la
+  ventana mide los pixeles reales y el juego, la interfaz y el texto se dibujan a esa resolucion.
+- Escalado de cuadro de GTA (SamplingMode) segun el preset, medido con el benchmark del juego en
+  un MacBook Air M5 a 60 FPS: `equilibrado` dibuja el mundo 3D a la mitad (los mismos pixeles que
+  sin Retina, mismo rendimiento) y GTA lo agranda suave, sin bloques, con menus y HUD nitidos;
+  `calidad` lo dibuja a resolucion nativa (la imagen mas nitida, pero en escenas pesadas baja de
+  60 FPS).
+- Pantalla completa a la resolucion nativa del panel (por defecto). Ademas tune activa para
+  GTA5.exe la pantalla completa nativa de macOS (ver fullscreen.py): Space propio, sin barra de
+  menu, Dock ni cursor de macOS encima, con los gestos y las demas pantallas funcionando.
+  `--pantalla ventana` usa ventana sin bordes al tamano del escritorio, sin Space propio.
+- Con Retina la ventana del juego tiene que cubrir la pantalla entera para entrar en su Space:
+  resolucion nativa completa (2560x1664), que macOS muestra escalada debajo del notch. Sin Retina,
+  en Macs con notch tune usa el modo 16:10 de esa zona (p. ej. 2560x1600).
 - VSync activado: sin el, los fotogramas no van alineados al refresco de la pantalla y hay
   saltos aunque el juego vaya a 60 FPS.
 - `configSource` pasa a SMC_USER: con SMC_AUTO el juego puede volver a autodetectar (con D3DMetal
@@ -34,7 +39,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from metalrun import cache, fullscreen, steam
+from metalrun import cache, fullscreen, retina, steam
 
 SETTINGS_REL = Path("Documents") / "Rockstar Games" / "GTA V" / "settings.xml"
 BACKUP_SUFFIX = ".metalrun-original"
@@ -106,28 +111,38 @@ def _quality(
     }
 
 
+# SamplingMode de settings.xml (escalado de cuadro del menu de GTA): indice de
+# Off, 1/2, 2/3, 3/4, 5/6, 5/4, 3/2, 7/4, 2/1, 5/2.
+SAMPLING_NATIVE = "0"
+SAMPLING_HALF = "1"
+
+
 @dataclass(frozen=True)
 class Preset:
     graphics: Dict[Setting, str]
-    resolution: str  # "nativa" (pixeles del panel) o "escritorio" (puntos)
+    resolution: str  # "nativa" (pixeles del panel) o "escritorio" (puntos), sin modo Retina
     description: str
+    retina_sampling: str  # escalado del mundo 3D con modo Retina
 
 
 PRESETS: Dict[str, Preset] = {
     "calidad": Preset(
         _quality(2, 2, 2, 2, 2, 2, 2, 1, 2, 2, 0.6, 0.8),
         "nativa",
-        "Resolucion nativa y efectos altos: la mejor imagen; exige mas a la GPU",
+        "Mundo 3D a resolucion nativa y efectos altos: la imagen mas nitida; en escenas pesadas baja de 60 FPS",
+        SAMPLING_NATIVE,
     ),
     "equilibrado": Preset(
         _quality(2, 1, 2, 1, 1, 1, 1, 0, 1, 1, 0.3, 0.6),
         "nativa",
-        "Resolucion nativa y efectos medios: imagen nitida a 60 FPS (por defecto)",
+        "Menus, HUD y texto a resolucion nativa, mundo 3D a la mitad y efectos medios: 60 FPS (por defecto)",
+        SAMPLING_HALF,
     ),
     "rendimiento": Preset(
         _quality(1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0.0, 0.3),
         "escritorio",
-        "Resolucion del escritorio (1/2 en Retina) y efectos bajos: maxima fluidez",
+        "Mundo 3D a la mitad y efectos bajos: maxima fluidez",
+        SAMPLING_HALF,
     ),
 }
 DEFAULT_PRESET = "equilibrado"
@@ -195,13 +210,22 @@ def below_notch(size: Size) -> Size:
     return (w, min(h, w * 10 // 16))
 
 
-def video_settings(display: Optional[Display], pantalla: str, resolution: str) -> Dict[Setting, str]:
+def video_settings(
+    display: Optional[Display], pantalla: str, resolution: str, retina_mode: bool = False
+) -> Dict[Setting, str]:
     v = "video"
     out: Dict[Setting, str] = {
         (v, "Windowed"): "0" if pantalla == PANTALLA_COMPLETA else "2",
         (v, "VSync"): "1",
     }
     if display is None:
+        return out
+    if retina_mode:
+        # El escritorio de Windows mide los pixeles reales. La ventana del juego toma el tamano del
+        # modo y tiene que cubrir la pantalla entera para entrar en su Space (con notch, macOS la
+        # muestra escalada debajo de la camara): nada de modos 16:10.
+        out[(v, "ScreenWidth")], out[(v, "ScreenHeight")] = map(str, display.native)
+        out[(v, "RefreshRate")] = str(display.refresh)
         return out
     if pantalla == PANTALLA_COMPLETA and resolution == "nativa":
         w, h = display.native
@@ -219,9 +243,14 @@ def video_settings(display: Optional[Display], pantalla: str, resolution: str) -
 # --- Funciones puras -----------------------------------------------------------
 
 
-def settings_for(preset: str, pantalla: str, display: Optional[Display]) -> Dict[Setting, str]:
+def settings_for(
+    preset: str, pantalla: str, display: Optional[Display], retina_mode: bool = False
+) -> Dict[Setting, str]:
     p = PRESETS[preset]
-    return {**video_settings(display, pantalla, p.resolution), **p.graphics}
+    out = {**video_settings(display, pantalla, p.resolution, retina_mode), **p.graphics}
+    if retina_mode:
+        out[("graphics", "SamplingMode")] = p.retina_sampling
+    return out
 
 
 def apply_preset(xml_text: str, preset: Dict[Setting, str]) -> Tuple[str, List[str], List[str]]:
@@ -258,7 +287,9 @@ def find_settings() -> Optional[Path]:
     return found[0] if found else None
 
 
-def tune(preset_name: str = DEFAULT_PRESET, pantalla: str = PANTALLA_COMPLETA, dry_run: bool = False) -> int:
+def tune(
+    preset_name: str = DEFAULT_PRESET, pantalla: str = PANTALLA_COMPLETA, dry_run: bool = False, retina_mode: bool = True
+) -> int:
     if preset_name not in PRESETS:
         print(f"❌ Preset desconocido: {preset_name} (opciones: {', '.join(PRESETS)})")
         return 1
@@ -276,18 +307,19 @@ def tune(preset_name: str = DEFAULT_PRESET, pantalla: str = PANTALLA_COMPLETA, d
     display = current_display()
     if display is None:
         print("⚠️  No se pudo leer la pantalla: se deja la resolucion actual")
-    elif display.notch and fullscreen.engine_supports() is False:
+    elif display.notch and not retina_mode and fullscreen.engine_supports() is False:
         # Sin el parche, la "pantalla completa" cubre tambien la franja del notch.
         display = replace(display, notch=False)
     try:
         new_xml, changes, missing = apply_preset(
-            path.read_text(encoding="utf-8-sig"), settings_for(preset_name, pantalla, display)
+            path.read_text(encoding="utf-8-sig"), settings_for(preset_name, pantalla, display, retina_mode)
         )
     except ET.ParseError as e:
         print(f"❌ settings.xml no es XML valido ({e}). Borralo y abre el juego para regenerarlo.")
         return 1
     print(f"settings.xml: {path}")
-    print(f"Preset: {preset_name} ({PRESETS[preset_name].description}); pantalla {pantalla}")
+    print(f"Preset: {preset_name} ({PRESETS[preset_name].description}); pantalla {pantalla}"
+          f"; {'modo Retina' if retina_mode else 'sin modo Retina'}")
     for c in changes:
         print(f"  {c}")
     if missing:
@@ -296,6 +328,8 @@ def tune(preset_name: str = DEFAULT_PRESET, pantalla: str = PANTALLA_COMPLETA, d
         print("(--dry-run: no se escribio nada)")
         return 0
     if not fullscreen.ensure(native=pantalla == PANTALLA_COMPLETA):
+        return 1
+    if not _ensure_retina(retina_mode):
         return 1
     if not changes:
         print("✅ Ya tenia estos ajustes; nada que cambiar")
@@ -306,6 +340,21 @@ def tune(preset_name: str = DEFAULT_PRESET, pantalla: str = PANTALLA_COMPLETA, d
     path.write_text(new_xml, encoding="utf-8")
     print(f"✅ Preset '{preset_name}' aplicado ({len(changes)} cambios). Original en {backup.name}")
     return 0
+
+
+def _ensure_retina(on: bool) -> bool:
+    changed = retina.ensure(on)
+    if changed is None:
+        print("❌ No se pudo escribir el modo Retina en el registro de Wine")
+        return False
+    if changed:
+        print("✅ " + ("Modo Retina activado: Windows ve los pixeles reales de la pantalla"
+                      if on else "Modo Retina desactivado"))
+        if on:
+            print("ℹ️  Con Retina el raton puede ir mas rapido en el juego: ajusta la sensibilidad en Ajustes > Raton")
+        if steam.is_running():
+            print("ℹ️  Steam tiene que reiniciarse para tomarlo: metalrun run --restart (la app de GTA V lo hace sola)")
+    return True
 
 
 def restore() -> int:

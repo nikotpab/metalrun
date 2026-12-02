@@ -91,6 +91,14 @@ class SessionDiffTest(unittest.TestCase):
         self.assertTrue(any(d.startswith("D3DM_MAX_FPS: 30 -> 60") for d in diffs))
         self.assertTrue(any(d.startswith("SteamNoOverlayUIDrawing: - -> 1") for d in diffs))
 
+    def test_retina_change_requires_restart(self):
+        env = dict(run.game_env(fps=60), WINEMSYNC="1")
+        diffs = run.env_differences(dict(env, METALRUN_RETINA="0"), dict(env, METALRUN_RETINA="1"))
+        self.assertEqual(len(diffs), 1)
+        self.assertIn("METALRUN_RETINA", diffs[0])
+        # Una sesion de Steam anterior a esta opcion no la tiene: tambien hay que reiniciar.
+        self.assertEqual(len(run.env_differences(env, dict(env, METALRUN_RETINA="1"))), 1)
+
     def test_unknown_session_requires_restart(self):
         self.assertEqual(len(run.env_differences(None, {})), 1)
 

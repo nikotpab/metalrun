@@ -1,3 +1,4 @@
+import json
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -7,7 +8,7 @@ from metalrun import tune
 SAMPLE = """<?xml version="1.0" encoding="UTF-8"?>
 <Settings>
   <version value="27" />
-  <configSource>SMC_USER</configSource>
+  <configSource>SMC_AUTO</configSource>
   <graphics>
     <Tessellation value="1" />
     <GrassQuality value="2" />
@@ -17,48 +18,117 @@ SAMPLE = """<?xml version="1.0" encoding="UTF-8"?>
     <TXAA_Enabled value="false" />
     <DX_Version value="2" />
     <SSAO value="1" />
+    <AnisotropicFiltering value="0" />
     <MotionBlurStrength value="0.500000" />
   </graphics>
   <video>
     <ScreenWidth value="1470" />
-    <ScreenHeight value="956" />
-    <Windowed value="0" />
-    <VSync value="1" />
+    <ScreenHeight value="1176" />
+    <RefreshRate value="0" />
+    <Windowed value="1" />
+    <VSync value="2" />
   </video>
   <VideoCardDescription>AMD Compatibility Mode</VideoCardDescription>
 </Settings>
 """
 
+# Salida real (recortada) de `system_profiler -json SPDisplaysDataType` en un MacBook Air M5.
+PROFILER = json.dumps(
+    {
+        "SPDisplaysDataType": [
+            {
+                "sppci_model": "Apple M5",
+                "spdisplays_ndrvs": [
+                    {
+                        "_name": "Color LCD",
+                        "_spdisplays_pixels": "2940 x 1912",
+                        "_spdisplays_resolution": "1470 x 956 @ 60.00Hz",
+                        "spdisplays_main": "spdisplays_yes",
+                        "spdisplays_pixelresolution": "spdisplays_2560x1664Retina",
+                    }
+                ],
+            }
+        ]
+    }
+)
+AIR = tune.Display(native=(2560, 1664), desktop=(1470, 956), refresh=60)
 
-class TuneTest(unittest.TestCase):
+
+def _root(xml):
+    return ET.fromstring(xml.split("\n", 1)[1])
+
+
+class DisplayTest(unittest.TestCase):
+    def test_parse_macbook_air(self):
+        self.assertEqual(tune.parse_display(PROFILER), AIR)
+
+    def test_parse_failures(self):
+        self.assertIsNone(tune.parse_display("no es json"))
+        self.assertIsNone(tune.parse_display(json.dumps({"SPDisplaysDataType": []})))
+
+    def test_external_main_display_without_retina_field(self):
+        data = json.loads(PROFILER)
+        d = data["SPDisplaysDataType"][0]["spdisplays_ndrvs"][0]
+        del d["spdisplays_pixelresolution"]
+        d["_spdisplays_pixels"] = "3840 x 2160"
+        d["_spdisplays_resolution"] = "1920 x 1080 @ 120.00Hz"
+        self.assertEqual(tune.parse_display(json.dumps(data)), tune.Display((3840, 2160), (1920, 1080), 120))
+
+
+class VideoTest(unittest.TestCase):
+    def test_fullscreen_native(self):
+        v = tune.video_settings(AIR, tune.PANTALLA_COMPLETA, "nativa")
+        self.assertEqual(v[("video", "Windowed")], "0")
+        self.assertEqual((v[("video", "ScreenWidth")], v[("video", "ScreenHeight")]), ("2560", "1664"))
+        self.assertEqual(v[("video", "RefreshRate")], "60")
+        self.assertEqual(v[("video", "VSync")], "1")
+
+    def test_borderless_uses_desktop_size(self):
+        v = tune.video_settings(AIR, tune.PANTALLA_VENTANA, "nativa")
+        self.assertEqual(v[("video", "Windowed")], "2")
+        self.assertEqual((v[("video", "ScreenWidth")], v[("video", "ScreenHeight")]), ("1470", "956"))
+
+    def test_unknown_display_keeps_resolution(self):
+        v = tune.video_settings(None, tune.PANTALLA_COMPLETA, "nativa")
+        self.assertNotIn(("video", "ScreenWidth"), v)
+        self.assertEqual(v[("video", "Windowed")], "0")
+
+
+class ApplyTest(unittest.TestCase):
     def test_changes_only_existing_nodes(self):
-        new_xml, changes, missing = tune.apply_preset(SAMPLE, tune.PRESETS["equilibrado"])
-        root = ET.fromstring(new_xml.split("\n", 1)[1])
-        self.assertEqual(root.find("video/Windowed").get("value"), "2")
-        self.assertEqual(root.find("video/VSync").get("value"), "0")
+        new_xml, changes, missing = tune.apply_preset(SAMPLE, tune.settings_for("equilibrado", "completa", AIR))
+        root = _root(new_xml)
+        self.assertEqual(root.find("video/Windowed").get("value"), "0")
+        self.assertEqual(root.find("video/VSync").get("value"), "1")
+        self.assertEqual(root.find("video/ScreenWidth").get("value"), "2560")
         self.assertEqual(root.find("graphics/MSAA").get("value"), "0")
-        self.assertEqual(root.find("graphics/GrassQuality").get("value"), "0")
+        self.assertEqual(root.find("graphics/AnisotropicFiltering").get("value"), "16")
         self.assertEqual(root.find("graphics/FXAA_Enabled").get("value"), "true")
         # Nodos que no existen se reportan, no se crean.
         self.assertIn("graphics/HdStreamingInFlight", missing)
         self.assertIsNone(root.find("graphics/HdStreamingInFlight"))
-        # Lo que no toca el preset queda igual (resolucion, descripcion de la GPU).
-        self.assertEqual(root.find("video/ScreenWidth").get("value"), "1470")
         self.assertEqual(root.findtext("VideoCardDescription"), "AMD Compatibility Mode")
-        self.assertIn("video/Windowed: 0 -> 2", changes)
+        self.assertIn("video/Windowed: 1 -> 0", changes)
+
+    def test_config_source_becomes_user(self):
+        new_xml, changes, _ = tune.apply_preset(SAMPLE, {})
+        self.assertEqual(_root(new_xml).findtext("configSource"), "SMC_USER")
+        self.assertEqual(changes, ["configSource: SMC_AUTO -> SMC_USER"])
 
     def test_idempotent(self):
-        once, _, _ = tune.apply_preset(SAMPLE, tune.PRESETS["equilibrado"])
-        _, changes, _ = tune.apply_preset(once, tune.PRESETS["equilibrado"])
+        settings = tune.settings_for("calidad", "completa", AIR)
+        once, _, _ = tune.apply_preset(SAMPLE, settings)
+        _, changes, _ = tune.apply_preset(once, settings)
         self.assertEqual(changes, [])
 
-    def test_performance_preset_is_superset(self):
-        for key, value in tune.COMMON.items():
-            self.assertEqual(tune.PRESETS["rendimiento"][key], value)
+    def test_every_preset_includes_common(self):
+        for name, preset in tune.PRESETS.items():
+            for key, value in tune.COMMON.items():
+                self.assertEqual(preset.graphics[key], value, name)
 
     def test_rejects_invalid_xml(self):
         with self.assertRaises(ET.ParseError):
-            tune.apply_preset("<Settings>", tune.PRESETS["equilibrado"])
+            tune.apply_preset("<Settings>", {})
 
 
 if __name__ == "__main__":

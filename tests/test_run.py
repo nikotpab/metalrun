@@ -39,6 +39,28 @@ class GameEnvTest(unittest.TestCase):
             run.game_env(fps=-5)
 
 
+class PerfEnvTest(unittest.TestCase):
+    def test_perf_enables_hud_logging(self):
+        env = run.game_env(perf=True)
+        self.assertEqual(env["MTL_HUD_ENABLED"], "1")
+        self.assertEqual(env["MTL_HUD_LOG_ENABLED"], "1")
+        self.assertEqual(env["MTL_HUD_LOG_SHADER_ENABLED"], "1")
+
+    def test_perf_change_requires_restart(self):
+        base = dict(run.game_env(fps=60), WINEMSYNC="1")
+        diffs = run.env_differences(base, dict(run.game_env(fps=60, perf=True), WINEMSYNC="1"))
+        self.assertIn("MTL_HUD_LOG_ENABLED: - -> 1", diffs)
+
+
+class MemoryTest(unittest.TestCase):
+    def test_low_memory_warns(self):
+        self.assertEqual(len(run.memory_warnings("System-wide memory free percentage: 12%")), 1)
+
+    def test_enough_memory(self):
+        self.assertEqual(run.memory_warnings("System-wide memory free percentage: 67%"), [])
+        self.assertEqual(run.memory_warnings(""), [])
+
+
 class ProfileTest(unittest.TestCase):
     def test_default_profile_caps_to_60(self):
         self.assertEqual(run.resolve_fps(run.DEFAULT_PROFILE, None), 60)

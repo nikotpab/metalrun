@@ -132,4 +132,8 @@ if step install; then
   make install-lib
   # Dependencias x86_64 junto a Wine (se cargan via DYLD_FALLBACK_LIBRARY_PATH).
   cp -a $DEPS/lib/*.dylib $PREFIX/lib/
+  # MoltenVK x86_64 del cask (Apache-2.0): winevulkan lo abre por nombre. Sin el, el Social Club
+  # del Rockstar Games Launcher registra un error de Vulkan al iniciar.
+  MVK="$GPTK_LIB/GStreamer.framework/Versions/1.0/lib/libMoltenVK.dylib"
+  [[ -f $MVK ]] && cp "$MVK" $PREFIX/lib/
 fi

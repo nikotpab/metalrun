@@ -1,0 +1,15 @@
+--- a/dlls/ntdll/unix/sync.c
++++ b/dlls/ntdll/unix/sync.c
+@@ -2081,7 +2081,11 @@
+                                         ULONG *context, ULONG *ret_size )
+ {
+     unsigned int status, i, count, total_len, pos, used_size, used_count, strpool_head;
+-    ULONG index = restart ? 0 : *context;
++    /* metalrun: el clang de Apple supone que el llamador extendio el BOOLEAN a 32 bits (ABI de
++     * Darwin) y lo comprueba con testl; desde Windows solo viene el byte bajo y el resto es basura
++     * de la pila. Con basura, restart parecia TRUE en cada llamada y GetLogicalDrives (Steam,
++     * Rockstar Games Launcher) quedaba en un bucle infinito. Se lee solo el byte. */
++    ULONG index = *(volatile BOOLEAN *)&restart ? 0 : *context;
+     struct directory_entry *entries;
+ 
+     if (!(entries = malloc( size ))) return STATUS_NO_MEMORY;

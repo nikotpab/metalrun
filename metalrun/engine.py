@@ -1,15 +1,16 @@
-"""Motor: Wine de Game Porting Toolkit (cask de Gcenx) + D3DMetal del GPTK del usuario.
+"""Engine: Wine (built from CrossOver sources, or the Game Porting Toolkit cask by Gcenx) plus
+D3DMetal from the user's own Game Porting Toolkit.
 
-`engine update-d3dmetal` toma D3DMetal del dmg del GPTK que el usuario descargo de Apple y lo
-instala sobre el Wine del cask, guardando copia. metalrun nunca redistribuye binarios de Apple.
+`engine update-d3dmetal` takes D3DMetal from the GPTK dmg the user downloaded from Apple and
+installs it over the engine's Wine, keeping a backup. metalrun never redistributes Apple binaries.
 
-Detalles importantes (aprendidos probando en macOS 27):
-- `lib/wine` contiene TODO Wine: solo se reemplazan las entradas que trae el redist.
-- En `wine/x86_64-unix/` los `.so` de DirectX son SYMLINKS a `../../external/libd3dshared.dylib`.
-  Asi `@loader_path` apunta a `external/` y se encuentra D3DMetal.framework. Si se copian como
-  archivos normales, D3DMetal no carga ("Failed to dlopen D3DMetal"). Hay que preservar symlinks.
-- No toda version de D3DMetal sirve con cualquier Wine (4.0b3 no funciona con el Wine 7.7 del
-  cask 3.0-3). Por eso cada actualizacion se verifica con `d3d11probe` y se revierte si falla.
+Important details (learned testing on macOS 27):
+- `lib/wine` contains ALL of Wine: only the entries shipped in the redist are replaced.
+- In `wine/x86_64-unix/` the DirectX `.so` files are SYMLINKS to `../../external/libd3dshared.dylib`.
+  That way `@loader_path` points to `external/` and D3DMetal.framework is found. If they are copied
+  as regular files, D3DMetal doesn't load ("Failed to dlopen D3DMetal"). Symlinks must be kept.
+- Not every D3DMetal version works with every Wine (4.0b3 doesn't work with the cask's Wine 7.7,
+  cask 3.0-3). That's why every update is verified with `d3d11probe` and rolled back if it fails.
 """
 
 from __future__ import annotations
@@ -40,11 +41,11 @@ KIND_CROSSOVER = "crossover"
 
 @dataclass(frozen=True)
 class Engine:
-    """Un Wine instalado. `root` contiene bin/ y lib/."""
+    """An installed Wine. `root` contains bin/ and lib/."""
 
     kind: str
     root: Path
-    bundle: Optional[Path] = None  # .app a re-firmar tras modificarlo (solo el cask del GPTK)
+    bundle: Optional[Path] = None  # .app to re-sign after modifying it (GPTK cask only)
 
     @property
     def lib(self) -> Path:
@@ -52,7 +53,7 @@ class Engine:
 
     @property
     def bin(self) -> Path:
-        # Wine 7.7 (GPTK) usa wine64; Wine >= 9 en modo wow64 usa un unico `wine`.
+        # Wine 7.7 (GPTK) uses wine64; Wine >= 9 in wow64 mode uses a single `wine`.
         wine64 = self.root / "bin" / "wine64"
         return wine64 if wine64.exists() else self.root / "bin" / "wine"
 
@@ -62,12 +63,12 @@ class Engine:
 
     @property
     def supports_msync(self) -> bool:
-        # msync (mach ports) viene en las fuentes de CrossOver; el Wine 7.7 del cask no lo trae.
+        # msync (mach ports) ships in the CrossOver sources; the cask's Wine 7.7 doesn't have it.
         return self.kind == KIND_CROSSOVER
 
     def env(self) -> dict:
         if self.kind == KIND_CROSSOVER:
-            # gnutls/freetype x86_64 viven en lib/ y Wine los abre por nombre (dlopen).
+            # x86_64 gnutls/freetype live in lib/ and Wine opens them by name (dlopen).
             return {"DYLD_FALLBACK_LIBRARY_PATH": f"{self.lib}:/usr/lib"}
         return {}
 
@@ -81,7 +82,7 @@ def engines_dir() -> Path:
 
 
 def current() -> Engine:
-    """Motor activo segun la config; por defecto el cask del GPTK."""
+    """Active engine from the config; the GPTK cask by default."""
     e = config.load().get("engine") or {}
     if e.get("kind") == KIND_CROSSOVER and e.get("root"):
         return Engine(KIND_CROSSOVER, Path(e["root"]))
@@ -97,12 +98,12 @@ def wine_bin() -> Path:
 
 
 def backup_root() -> Path:
-    # Fuera del bundle: dentro romperia el sello de codesign y `brew reinstall` lo borraria.
-    # Una carpeta por motor para no mezclar copias de seguridad.
+    # Outside the bundle: inside it would break the codesign seal and `brew reinstall` would erase it.
+    # One folder per engine so backups don't get mixed.
     return config.config_dir() / "engine-backup" / current().kind
 
 
-# --- Funciones puras / de archivos (testeables sin hardware) -------------------
+# --- Pure / file functions (testable without hardware) ----------------------------
 
 
 def read_d3dmetal_version(external_dir: Path) -> Optional[str]:
@@ -114,19 +115,19 @@ def read_d3dmetal_version(external_dir: Path) -> Optional[str]:
 
 
 def validate_redist(redist_lib: Path) -> Optional[str]:
-    """None si el redist tiene la estructura esperada; si no, el motivo."""
+    """None if the redist has the expected layout; otherwise the reason."""
     if not (redist_lib / "external" / "D3DMetal.framework").is_dir():
-        return f"falta external/D3DMetal.framework en {redist_lib}"
+        return f"external/D3DMetal.framework is missing in {redist_lib}"
     if not (redist_lib / "wine").is_dir():
-        return f"falta wine/ en {redist_lib}"
+        return f"wine/ is missing in {redist_lib}"
     return None
 
 
 def plan_overlay(redist_lib: Path) -> List[Path]:
-    """Rutas relativas (a lib/) que se reemplazan, una por entrada del redist.
+    """Paths (relative to lib/) to replace, one per redist entry.
 
-    - external/<entrada>: se reemplaza completa (framework o dylib).
-    - wine/<arch>/<entrada>: se reemplaza esa entrada (archivo o symlink), nunca la carpeta.
+    - external/<entry>: replaced entirely (framework or dylib).
+    - wine/<arch>/<entry>: that entry is replaced (file or symlink), never the folder.
     """
     entries: List[Path] = []
     for entry in sorted((redist_lib / "external").iterdir()):
@@ -147,21 +148,21 @@ def _remove(path: Path) -> None:
 
 
 def copy_entry(src: Path, dst: Path) -> None:
-    """Copia `src` a `dst` reemplazando lo que haya. Los symlinks se copian como symlinks."""
+    """Copies `src` to `dst`, replacing whatever is there. Symlinks are copied as symlinks."""
     if dst.is_symlink() or dst.exists():
         _remove(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
     if src.is_symlink():
         os.symlink(os.readlink(src), dst)
     elif src.is_dir():
-        # ditto preserva symlinks internos (Versions/Current, etc.) y metadatos.
+        # ditto keeps internal symlinks (Versions/Current, etc.) and metadata.
         subprocess.run(["ditto", str(src), str(dst)], check=True)
     else:
         shutil.copy2(src, dst)
 
 
 def snapshot(lib: Path, entries: List[Path], dest: Path) -> None:
-    """Guarda en `dest` el estado actual de `entries` (y cuales no existian)."""
+    """Saves the current state of `entries` in `dest` (and which ones didn't exist)."""
     if dest.exists():
         shutil.rmtree(dest)
     dest.mkdir(parents=True)
@@ -192,7 +193,7 @@ def restore_snapshot(lib: Path, src: Path) -> None:
 
 
 def overlay(redist_lib: Path, lib: Path) -> List[Path]:
-    """Copia el redist sobre `lib`. Devuelve las entradas tocadas."""
+    """Copies the redist over `lib`. Returns the entries it touched."""
     err = validate_redist(redist_lib)
     if err:
         raise RuntimeError(err)
@@ -202,12 +203,12 @@ def overlay(redist_lib: Path, lib: Path) -> List[Path]:
     return entries
 
 
-# --- Operaciones sobre la app real --------------------------------------------
+# --- Operations on the real app -----------------------------------------------------
 
 
 def _resign() -> None:
-    # Igual que el postflight del cask: re-firma ad-hoc tras modificar el bundle.
-    # Los motores compilados por metalrun no son un .app firmado: no hace falta.
+    # Same as the cask's postflight: ad-hoc re-sign after modifying the bundle.
+    # Engines built by metalrun are not a signed .app: not needed.
     bundle = current().bundle
     if bundle is not None:
         subprocess.run(["codesign", "--force", "--deep", "-s", "-", str(bundle)], check=True, capture_output=True)
@@ -220,34 +221,34 @@ def _attach_readonly(dmg: Path) -> Path:
         stdin=subprocess.DEVNULL,
     )
     if res.returncode != 0:
-        raise RuntimeError(f"no se pudo montar {dmg.name}: {res.stderr.decode().strip()}")
+        raise RuntimeError(f"could not mount {dmg.name}: {res.stderr.decode().strip()}")
     mp = storage.parse_attach_plist(res.stdout)
     if not mp:
-        raise RuntimeError(f"{dmg.name} no devolvio punto de montaje")
+        raise RuntimeError(f"{dmg.name} returned no mount point")
     return mp
 
 
 def _detach(mp: Path, attempts: int = 5, delay: float = 1.0) -> None:
-    # El dmg interno vive dentro del externo: tras expulsar el interno, el externo puede seguir
-    # ocupado un momento. `hdiutil detach` esta obsoleto desde macOS 27; se usa `diskutil eject`.
+    # The inner dmg lives inside the outer one: after ejecting the inner one, the outer one may stay
+    # busy for a moment. `hdiutil detach` is deprecated since macOS 27; `diskutil eject` is used.
     for _ in range(attempts):
         if subprocess.run(["diskutil", "eject", str(mp)], capture_output=True).returncode == 0:
             return
         if not mp.exists():
             return
         time.sleep(delay)
-    print(f"⚠️  No se pudo expulsar {mp}. Expulsalo a mano desde el Finder.")
+    print(f"⚠️  Could not eject {mp}. Eject it manually from the Finder.")
 
 
 def _verify() -> Optional[bool]:
-    """Corre d3d11probe. True/False segun resultado; None si no se pudo verificar."""
-    from metalrun import probe  # import tardio: probe depende de engine
+    """Runs d3d11probe. True/False by result; None if it could not be verified."""
+    from metalrun import probe  # late import: probe depends on engine
 
     try:
         result = probe.run_probe(quiet=True)
     except (RuntimeError, OSError, subprocess.SubprocessError) as e:
-        # Falla del motor o del prefijo (p. ej. wineboot), no de D3DMetal: no se puede verificar.
-        print(f"⚠️  No se pudo correr d3d11probe: {e}")
+        # Failure of the engine or the prefix (e.g. wineboot), not of D3DMetal: can't verify.
+        print(f"⚠️  Could not run d3d11probe: {e}")
         return None
     if result is None:
         return None
@@ -257,7 +258,7 @@ def _verify() -> Optional[bool]:
 
 def update_d3dmetal(dmg: Optional[str] = None, verify: bool = True) -> int:
     if not wine_bin().exists():
-        print(f"❌ No esta instalado el motor. Ejecuta: brew install --cask {CASK}")
+        print("❌ The engine is not installed. Build it with: metalrun engine build")
         return 1
     if dmg:
         dmg_path: Optional[Path] = Path(dmg).expanduser()
@@ -265,7 +266,7 @@ def update_d3dmetal(dmg: Optional[str] = None, verify: bool = True) -> int:
         home = Path.home()
         dmg_path = doctor.find_gptk([home / "Downloads", home / "Desktop"])
     if not dmg_path or not dmg_path.exists():
-        print("❌ No se encontro el dmg del Game Porting Toolkit. Usa --dmg RUTA.")
+        print("❌ The Game Porting Toolkit dmg was not found. Use --dmg PATH.")
         return 1
 
     lib = wine_lib()
@@ -282,13 +283,13 @@ def update_d3dmetal(dmg: Optional[str] = None, verify: bool = True) -> int:
             mounts.append(inner)
             redist = inner / "redist" / "lib"
         else:
-            # Versiones viejas del GPTK traen el redist directamente en el dmg principal.
+            # Old GPTK versions ship the redist directly in the main dmg.
             redist = outer / "redist" / "lib"
         err = validate_redist(redist)
         if err:
             raise RuntimeError(err)
         new = read_d3dmetal_version(redist / "external")
-        print(f"Instalando D3DMetal {new} desde {dmg_path.name} (actual: {before})...")
+        print(f"Installing D3DMetal {new} from {dmg_path.name} (current: {before})...")
         snapshot(lib, plan_overlay(redist), pending)
         overlay(redist, lib)
         _resign()
@@ -298,7 +299,7 @@ def update_d3dmetal(dmg: Optional[str] = None, verify: bool = True) -> int:
             restore_snapshot(lib, pending)
             _resign()
             shutil.rmtree(pending)
-            print(f"↩️  Revertido a D3DMetal {before}")
+            print(f"↩️  Rolled back to D3DMetal {before}")
         return 1
     finally:
         for mp in reversed(mounts):
@@ -310,20 +311,20 @@ def update_d3dmetal(dmg: Optional[str] = None, verify: bool = True) -> int:
         _resign()
         shutil.rmtree(pending)
         print(
-            f"↩️  D3DMetal {new} fallo la prueba DirectX 11 con este Wine; revertido a {before}.\n"
-            "    Probablemente esa version de D3DMetal requiere un Wine mas nuevo que el del cask."
+            f"↩️  D3DMetal {new} failed the DirectX 11 test with this Wine; rolled back to {before}.\n"
+            "    That D3DMetal version probably needs a newer Wine than the cask's."
         )
         return 1
 
-    # Primera actualizacion exitosa: el snapshot pasa a ser la copia del original del cask.
+    # First successful update: the snapshot becomes the copy of the engine's original.
     original = backups / ORIGINAL
     if original.exists():
         shutil.rmtree(pending)
     else:
         pending.rename(original)
     if ok is None:
-        print("⚠️  No se pudo verificar con d3d11probe (falta mingw-w64 o almacenamiento). Corre: metalrun engine probe")
-    print(f"✅ D3DMetal {new} instalado. Original guardado en {original}")
+        print("⚠️  Could not verify with d3d11probe (mingw-w64 or storage missing). Run: metalrun engine probe")
+    print(f"✅ D3DMetal {new} installed. Original saved in {original}")
     return 0
 
 
@@ -331,35 +332,35 @@ def restore() -> int:
     lib = wine_lib()
     original = backup_root() / ORIGINAL
     if not (original / MANIFEST).exists():
-        print("ℹ️  No hay copia del original: el motor ya esta como lo instalo el cask")
+        print("ℹ️  There is no copy of the original: the engine is already as it was installed")
         return 0
     restore_snapshot(lib, original)
     _resign()
-    print(f"✅ Restaurado D3DMetal {read_d3dmetal_version(lib / 'external')} original del cask")
+    print(f"✅ Restored the original D3DMetal {read_d3dmetal_version(lib / 'external')}")
     return 0
 
 
 def status() -> int:
     wb = wine_bin()
     if not wb.exists():
-        print(f"❌ Motor no instalado. Ejecuta: brew install --cask {CASK}")
+        print("❌ Engine not installed. Build it with: metalrun engine build")
         return 1
     eng = current()
     env = dict(os.environ, **eng.env())
     ver = subprocess.run([str(wb), "--version"], capture_output=True, text=True, env=env).stdout.strip()
     lib = wine_lib()
-    print(f"Motor: {eng.kind} ({eng.root})")
+    print(f"Engine: {eng.kind} ({eng.root})")
     print(f"Wine: {ver} ({wb})")
-    print(f"D3DMetal: {read_d3dmetal_version(lib / 'external') or 'no encontrado'}")
+    print(f"D3DMetal: {read_d3dmetal_version(lib / 'external') or 'not found'}")
     original = backup_root() / ORIGINAL / MANIFEST
     if original.exists():
-        print(f"Original guardado: D3DMetal {json.loads(original.read_text())['version'] or 'ninguno (motor sin D3DMetal)'}")
+        print(f"Saved original: D3DMetal {json.loads(original.read_text())['version'] or 'none (engine without D3DMetal)'}")
     else:
-        print("Original guardado: no (motor sin modificar)")
+        print("Saved original: no (unmodified engine)")
     return 0
 
 
-# --- Motor compilado desde las fuentes de CrossOver --------------------------------
+# --- Engine built from CrossOver sources ------------------------------------------
 
 BUILD_SCRIPT = Path(__file__).parent / "scripts" / "build_crossover_wine.sh"
 DEFAULT_CROSSOVER_VERSION = "26.3.0"
@@ -370,7 +371,7 @@ def crossover_engine_dir(version: str) -> Path:
 
 
 def build(work_dir: Optional[str], version: str = DEFAULT_CROSSOVER_VERSION, step: str = "all") -> int:
-    """Compila Wine desde las fuentes de CrossOver y lo registra como motor activo."""
+    """Builds Wine from CrossOver sources and registers it as the active engine."""
     if work_dir:
         work = Path(work_dir).expanduser()
     else:
@@ -379,21 +380,21 @@ def build(work_dir: Optional[str], version: str = DEFAULT_CROSSOVER_VERSION, ste
             return 1
         work = root / "build"
     if " " in str(work):
-        print(f"❌ La carpeta de trabajo no puede tener espacios (autoconf): {work}")
+        print(f"❌ The work folder can't contain spaces (autoconf): {work}")
         return 1
     if not gptk_engine().lib.exists():
-        print(f"❌ Hace falta el cask del GPTK (aporta las librerias x86_64): brew install --cask {CASK}")
+        print(f"❌ The GPTK cask is required (it provides the x86_64 libraries): brew install --cask {CASK}")
         return 1
-    print(f"Compilando Wine de CrossOver {version} en {work} (paso: {step}). Puede tardar mas de una hora...")
+    print(f"Building CrossOver Wine {version} in {work} (step: {step}). It may take more than an hour...")
     res = subprocess.run(
         ["zsh", str(BUILD_SCRIPT), str(work), step],
         env=dict(os.environ, CROSSOVER_VERSION=version),
     )
     if res.returncode != 0:
-        print(f"❌ El build fallo (codigo {res.returncode}). Revisa la salida de arriba.")
+        print(f"❌ The build failed (code {res.returncode}). Check the output above.")
         return 1
     if step not in ("all", "install"):
-        print(f"✅ Paso '{step}' terminado")
+        print(f"✅ Step '{step}' finished")
         return 0
     dest = crossover_engine_dir(version)
     if dest.exists():
@@ -401,8 +402,8 @@ def build(work_dir: Optional[str], version: str = DEFAULT_CROSSOVER_VERSION, ste
     dest.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(["ditto", str(work / "install"), str(dest)], check=True)
     use(KIND_CROSSOVER, version)
-    print(f"✅ Wine de CrossOver {version} instalado en {dest}")
-    print("   Siguiente: metalrun engine update-d3dmetal   (instala D3DMetal desde tu GPTK)")
+    print(f"✅ CrossOver Wine {version} installed in {dest}")
+    print("   Next: metalrun engine update-d3dmetal   (installs D3DMetal from your GPTK)")
     return 0
 
 
@@ -413,12 +414,12 @@ def use(kind: str, version: str = DEFAULT_CROSSOVER_VERSION) -> int:
     elif kind == KIND_CROSSOVER:
         dest = crossover_engine_dir(version)
         if not (dest / "bin").exists():
-            print(f"❌ No existe {dest}. Compilalo con: metalrun engine build")
+            print(f"❌ {dest} doesn't exist. Build it with: metalrun engine build")
             return 1
         cfg["engine"] = {"kind": KIND_CROSSOVER, "root": str(dest), "version": version}
     else:
-        print(f"❌ Motor desconocido: {kind}")
+        print(f"❌ Unknown engine: {kind}")
         return 1
     config.save(cfg)
-    print(f"✅ Motor activo: {kind}")
+    print(f"✅ Active engine: {kind}")
     return 0

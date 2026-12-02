@@ -20,7 +20,7 @@ class ServerParseTest(unittest.TestCase):
         self.assertIsNone(wine.parse_server_msync(PS, Path("/Volumes/metalrun/prefixes/otro")))
 
     def test_prefix_boundary(self):
-        # .../steam no debe coincidir con .../steam-crossover
+        # .../steam must not match .../steam-crossover
         self.assertIsNone(wine.parse_server_msync(PS, Path("/Volumes/metalrun/prefixes/steam")))
 
     def test_server_without_msync_var_is_off(self):

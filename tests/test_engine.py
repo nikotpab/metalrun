@@ -13,12 +13,12 @@ def make_framework(external: Path, version: str) -> None:
     res = external / "D3DMetal.framework" / "Versions" / "A" / "Resources"
     res.mkdir(parents=True)
     (res / "Info.plist").write_bytes(plistlib.dumps({"CFBundleShortVersionString": version}))
-    # Symlink interno tipico de un framework: debe sobrevivir a la copia.
+    # Typical internal framework symlink: it must survive the copy.
     os.symlink("A", external / "D3DMetal.framework" / "Versions" / "Current")
 
 
 def make_redist(root: Path, version: str = "4.0") -> Path:
-    """Estructura real del redist de Apple: los .so de DirectX son symlinks a libd3dshared."""
+    """Real layout of Apple's redist: the DirectX .so files are symlinks to libd3dshared."""
     lib = root / "redist" / "lib"
     make_framework(lib / "external", version)
     (lib / "external" / "libd3dshared.dylib").write_bytes(b"new")
@@ -80,7 +80,7 @@ class EngineTest(unittest.TestCase):
         self.assertNotIn(Path("wine"), plan)
 
     def test_overlay_preserves_symlinks(self):
-        """Regresion: copiar los .so como archivos rompia la carga de D3DMetal."""
+        """Regression: copying the .so files as regular files broke loading D3DMetal."""
         target = make_target(self.root)
         engine.overlay(make_redist(self.root), target)
         for name in ("d3d11.so", "d3d12core.so"):
@@ -113,7 +113,7 @@ class EngineTest(unittest.TestCase):
         d3d11 = target / "wine/x86_64-unix/d3d11.so"
         self.assertTrue(d3d11.is_symlink())
         self.assertEqual(os.readlink(d3d11), LINK)
-        # d3d12core.so no existia antes: el restore la elimina.
+        # d3d12core.so didn't exist before: restore removes it.
         self.assertFalse(os.path.lexists(target / "wine/x86_64-unix/d3d12core.so"))
         self.assertEqual((target / "wine/x86_64-unix/ntdll.so").read_bytes(), b"wine")
 
@@ -168,7 +168,7 @@ class EngineSelectionTest(unittest.TestCase):
         self.assertEqual(wine.prefix_path(root, "steam"), root / "prefixes" / "steam-crossover")
 
     def test_build_rejects_work_dir_with_spaces(self):
-        self.assertEqual(engine.build(str(self.root / "con espacio")), 1)
+        self.assertEqual(engine.build(str(self.root / "with space")), 1)
 
 
 if __name__ == "__main__":

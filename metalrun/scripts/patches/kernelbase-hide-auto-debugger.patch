@@ -1,3 +1,12 @@
+metalrun patch for Wine (CrossOver 26.3.0 sources).
+
+When a process crashes and the automatic debugger (winedbg --auto) is launched, its console window
+came to the front and took the game out of its fullscreen Space (Steam's crash reporter crashes
+inside Wine when GTA V triggers a Steam assertion at startup). The console is now created hidden;
+the crashed process still stays in the debugger's hands.
+
+SPDX-License-Identifier: LGPL-2.1-or-later (the license of the Wine code it modifies)
+
 --- a/dlls/kernelbase/debug.c
 +++ b/dlls/kernelbase/debug.c
 @@ -648,7 +648,11 @@
@@ -5,10 +14,10 @@
      startup.cb = sizeof(startup);
      startup.dwFlags = STARTF_USESHOWWINDOW;
 -    startup.wShowWindow = SW_SHOWNORMAL;
-+    /* metalrun: el depurador automatico (winedbg --auto) escribe en una consola nueva y conhost
-+       hereda este modo para su ventana. Visible, pasaba al frente y sacaba al juego de su pantalla
-+       completa (p. ej. cuando el informador de errores de Steam se cae al arrancar GTA V); oculta,
-+       el proceso que se cayo queda igual en manos del depurador. */
++    /* metalrun: the automatic debugger (winedbg --auto) writes to a new console and conhost
++       inherits this mode for its window. Visible, it came to the front and took the game out of
++       its fullscreen (e.g. when Steam's crash reporter crashes as GTA V starts); hidden, the
++       crashed process still stays in the debugger's hands. */
 +    startup.wShowWindow = autostart ? SW_HIDE : SW_SHOWNORMAL;
      ret = CreateProcessW( NULL, cmdline, NULL, NULL, TRUE, CREATE_UNICODE_ENVIRONMENT, env, NULL, &startup, &info );
      FreeEnvironmentStringsW( env );

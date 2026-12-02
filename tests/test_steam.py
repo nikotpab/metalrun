@@ -12,7 +12,7 @@ class SteamTest(unittest.TestCase):
         self.assertIsNone(steam.looks_like_valve_installer(FAKE_SETUP))
 
     def test_rejects_non_exe(self):
-        self.assertIn("ejecutable", steam.looks_like_valve_installer(b"<html>error</html>"))
+        self.assertIn("executable", steam.looks_like_valve_installer(b"<html>error</html>"))
 
     def test_rejects_non_nsis(self):
         self.assertIn("NSIS", steam.looks_like_valve_installer(b"MZ" + b"Valve Corp."))

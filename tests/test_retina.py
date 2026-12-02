@@ -6,7 +6,7 @@ from unittest import mock
 
 from metalrun import config, registry, retina
 
-# user.reg de un prefijo sin modo Retina (DPI de Windows por defecto).
+# user.reg of a prefix without Retina mode (default Windows DPI).
 USER_REG = """WINE REGISTRY Version 2
 
 [Control Panel\\\\Desktop] 1796155376
@@ -41,7 +41,7 @@ class RetinaTest(unittest.TestCase):
             registry.missing(retina.entries(True), USER_REG),
             [(retina.MAC_DRIVER_KEY, "RetinaMode", "y"), (retina.DESKTOP_KEY, "LogPixels", "dword:000000c0")],
         )
-        # Apagado: falta solo marcar RetinaMode=n; el DPI ya es el normal.
+        # Off: only RetinaMode=n is missing; the DPI is already the normal one.
         self.assertEqual(registry.missing(retina.entries(False), USER_REG), [(retina.MAC_DRIVER_KEY, "RetinaMode", "n")])
 
     def test_on_prefix(self):

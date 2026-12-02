@@ -1,9 +1,9 @@
-"""`metalrun engine probe`: prueba real de Direct3D 11 con d3d11probe.exe.
+"""`metalrun engine probe`: a real Direct3D 11 test with d3d11probe.exe.
 
-Compila `probe/d3d11probe.c` con mingw-w64 (si esta instalado), lo ejecuta en un prefijo
-dedicado y verifica:
-- que la GPU hizo el trabajo (lee de vuelta un pixel pintado con un color conocido), y
-- que el backend fue D3DMetal (dyld reporta D3DMetal.framework cargado) y no wined3d.
+Compiles `probe/d3d11probe.c` with mingw-w64 (if installed), runs it in a dedicated prefix and
+checks:
+- that the GPU did the work (it reads back a pixel painted with a known color), and
+- that the backend was D3DMetal (dyld reports D3DMetal.framework loaded) and not wined3d.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ BACKEND_WINED3D = "wined3d"
 class ProbeResult:
     exit_code: int
     data: Dict[str, str] = field(default_factory=dict)
-    backend: str = "desconocido"
+    backend: str = "unknown"
     errors: str = ""
 
     @property
@@ -37,7 +37,7 @@ class ProbeResult:
         return self.exit_code == 0 and self.data.get("result") == "OK"
 
 
-# --- Funciones puras -----------------------------------------------------------
+# --- Pure functions --------------------------------------------------------------
 
 
 def parse_output(text: str) -> Dict[str, str]:
@@ -50,12 +50,12 @@ def parse_output(text: str) -> Dict[str, str]:
 
 
 def detect_backend(dyld_log: str) -> str:
-    """Determina el backend a partir de la salida de DYLD_PRINT_LIBRARIES."""
+    """Determines the backend from the output of DYLD_PRINT_LIBRARIES."""
     if "D3DMetal.framework/Versions/A/D3DMetal" in dyld_log:
         return BACKEND_D3DMETAL
     if "wined3d" in dyld_log:
         return BACKEND_WINED3D
-    return "desconocido"
+    return "unknown"
 
 
 def error_lines(stderr: str, limit: int = 5) -> str:
@@ -66,7 +66,7 @@ def error_lines(stderr: str, limit: int = 5) -> str:
     return "\n".join(keep[:limit])
 
 
-# --- Operaciones ---------------------------------------------------------------
+# --- Operations ------------------------------------------------------------------
 
 
 def exe_path() -> Path:
@@ -80,7 +80,7 @@ def build(quiet: bool = False) -> Optional[Path]:
     cc = shutil.which(CC)
     if not cc:
         if not quiet:
-            print(f"❌ Falta el compilador {CC}. Instala con: brew install mingw-w64")
+            print(f"❌ The {CC} compiler is missing. Install it with: brew install mingw-w64")
         return None
     exe.parent.mkdir(parents=True, exist_ok=True)
     res = subprocess.run(
@@ -89,16 +89,16 @@ def build(quiet: bool = False) -> Optional[Path]:
         text=True,
     )
     if res.returncode != 0:
-        print(f"❌ No compilo d3d11probe:\n{res.stderr.strip()}")
+        print(f"❌ d3d11probe didn't compile:\n{res.stderr.strip()}")
         return None
     return exe
 
 
 def run_probe(quiet: bool = False) -> Optional[ProbeResult]:
-    """Ejecuta la prueba. None si faltan requisitos (motor, compilador o almacenamiento)."""
+    """Runs the test. None if requirements are missing (engine, compiler or storage)."""
     if not engine.wine_bin().exists():
         if not quiet:
-            print(f"❌ Motor no instalado. Ejecuta: brew install --cask {engine.CASK}")
+            print("❌ Engine not installed. Build it with: metalrun engine build")
         return None
     exe = build(quiet)
     if exe is None:
@@ -108,7 +108,7 @@ def run_probe(quiet: bool = False) -> Optional[ProbeResult]:
         return None
     prefix = wine.prefix_path(root, PREFIX_NAME)
     if not quiet and not (prefix / "system.reg").exists():
-        print(f"Creando prefijo de prueba en {prefix}...")
+        print(f"Creating the test prefix in {prefix}...")
     wine.ensure_prefix(prefix)
     target = prefix / "drive_c" / EXE_NAME
     shutil.copy2(exe, target)
@@ -135,14 +135,14 @@ def print_result(r: ProbeResult) -> None:
     d = r.data
     if r.ok:
         print(f"✅ DirectX 11 OK via {r.backend}")
-        print(f"   Adaptador: {d.get('adapter')} (vendor {d.get('vendor')}), feature level {d.get('feature_level')}")
-        print(f"   Pixel leido de la GPU: {d.get('pixel')} (esperado ~64,128,191,255)")
-        print(f"   {d.get('bench_clears')} clears + lectura: {d.get('bench_ms')} ms")
+        print(f"   Adapter: {d.get('adapter')} (vendor {d.get('vendor')}), feature level {d.get('feature_level')}")
+        print(f"   Pixel read back from the GPU: {d.get('pixel')} (expected ~64,128,191,255)")
+        print(f"   {d.get('bench_clears')} clears + readback: {d.get('bench_ms')} ms")
         if r.backend != BACKEND_D3DMETAL:
-            print("⚠️  El backend no es D3DMetal: el rendimiento sera mucho peor.")
+            print("⚠️  The backend is not D3DMetal: performance will be much worse.")
     else:
-        stage = d.get("stage", "inicializacion de d3d11.dll" if not d else "?")
-        print(f"❌ DirectX 11 fallo (codigo {r.exit_code}, etapa: {stage})")
+        stage = d.get("stage", "d3d11.dll initialization" if not d else "?")
+        print(f"❌ DirectX 11 failed (code {r.exit_code}, stage: {stage})")
         if r.errors:
             print("   " + r.errors.replace("\n", "\n   "))
 

@@ -1,8 +1,8 @@
-"""Almacenamiento del prefijo de Wine y del juego.
+"""Storage for the Wine prefix and the game.
 
-En discos APFS/HFS+ se usa una carpeta normal. En discos exFAT/NTFS (sin symlinks ni
-permisos Unix) se crea una imagen APFS sparsebundle que crece segun el uso y se monta
-al jugar. Nunca se reformatea el disco del usuario.
+On APFS/HFS+ disks a regular folder is used. On exFAT/NTFS disks (no symlinks or Unix
+permissions) an APFS sparsebundle image is created that grows with use and is mounted when
+playing. The user's disk is never reformatted.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ MODE_IMAGE = "image"
 MODE_DIR = "dir"
 
 
-# --- Funciones puras (testeables sin hardware) ---------------------------------
+# --- Pure functions (testable without hardware) -----------------------------------
 
 
 def needs_image(fs_type: str) -> bool:
@@ -32,7 +32,7 @@ def needs_image(fs_type: str) -> bool:
 
 
 def create_cmd(bundle: Path, size_gb: int) -> List[str]:
-    # APFS case-insensitive (por defecto): Windows/Wine esperan nombres sin distinguir mayusculas.
+    # Case-insensitive APFS (the default): Windows/Wine expect case-insensitive names.
     return [
         "hdiutil", "create",
         "-size", f"{size_gb}g",
@@ -68,7 +68,7 @@ def parse_attach_plist(data: bytes) -> Optional[Path]:
 
 
 def parse_info_plist(data: bytes, bundle: Path) -> Optional[Path]:
-    """Devuelve el punto de montaje de `bundle` si ya esta montado segun `hdiutil info -plist`."""
+    """Returns `bundle`'s mount point if it is already mounted according to `hdiutil info -plist`."""
     target = str(bundle.resolve())
     for img in plistlib.loads(data).get("images", []):
         path = img.get("image-path", "")
@@ -77,7 +77,7 @@ def parse_info_plist(data: bytes, bundle: Path) -> Optional[Path]:
     return None
 
 
-# --- Operaciones -------------------------------------------------------------
+# --- Operations ------------------------------------------------------------------
 
 
 def _hdiutil(cmd: List[str]) -> subprocess.CompletedProcess:
@@ -93,47 +93,47 @@ def mounted_at(bundle: Path) -> Optional[Path]:
 
 def attach(bundle: Path) -> Path:
     if not bundle.exists():
-        raise RuntimeError(f"No existe {bundle}. Esta conectado el disco?")
+        raise RuntimeError(f"{bundle} doesn't exist. Is the disk connected?")
     already = mounted_at(bundle)
     if already:
         return already
     res = _hdiutil(attach_cmd(bundle))
     if res.returncode != 0:
-        raise RuntimeError(f"hdiutil attach fallo: {res.stderr.decode().strip()}")
+        raise RuntimeError(f"hdiutil attach failed: {res.stderr.decode().strip()}")
     mount = parse_attach_plist(res.stdout)
     if not mount:
-        raise RuntimeError("hdiutil attach no devolvio punto de montaje")
+        raise RuntimeError("hdiutil attach returned no mount point")
     return mount
 
 
 def create(disk: str, size_gb: int = DEFAULT_SIZE_GB) -> int:
     target = Path(disk).expanduser()
     if not target.exists():
-        print(f"❌ {target} no existe")
+        print(f"❌ {target} doesn't exist")
         return 1
     mount = doctor.mount_point(target)
     fs_type = doctor.diskutil_info(mount).get("FilesystemType", "")
     free = shutil.disk_usage(mount).free
 
     if free < doctor.NEEDED_BYTES:
-        print(f"❌ {mount}: {free / doctor.GIB:.0f} GB libres, se necesitan {doctor.NEEDED_BYTES / doctor.GIB:.0f} GB")
+        print(f"❌ {mount}: {free / doctor.GIB:.0f} GB free, {doctor.NEEDED_BYTES / doctor.GIB:.0f} GB needed")
         return 1
 
     if not needs_image(fs_type):
         root = mount / DIR_NAME
         root.mkdir(exist_ok=True)
         config.save({**config.load(), "storage": {"mode": MODE_DIR, "root": str(root)}})
-        print(f"✅ {fs_type}: se usa la carpeta {root} (no hace falta imagen)")
+        print(f"✅ {fs_type}: using the folder {root} (no image needed)")
         return 0
 
     bundle = mount / BUNDLE_NAME
     if bundle.exists():
-        print(f"ℹ️  Ya existe {bundle}, se reutiliza")
+        print(f"ℹ️  {bundle} already exists, reusing it")
     else:
-        print(f"Creando imagen APFS de hasta {size_gb} GB en {bundle} (crece segun el uso)...")
+        print(f"Creating an APFS image of up to {size_gb} GB in {bundle} (it grows with use)...")
         res = _hdiutil(create_cmd(bundle, size_gb))
         if res.returncode != 0:
-            print(f"❌ hdiutil create fallo: {res.stderr.decode().strip()}")
+            print(f"❌ hdiutil create failed: {res.stderr.decode().strip()}")
             return 1
 
     config.save({**config.load(), "storage": {"mode": MODE_IMAGE, "bundle": str(bundle)}})
@@ -142,26 +142,26 @@ def create(disk: str, size_gb: int = DEFAULT_SIZE_GB) -> int:
     except RuntimeError as e:
         print(f"❌ {e}")
         return 1
-    print(f"✅ Imagen lista y montada en {mp}")
+    print(f"✅ Image ready and mounted at {mp}")
     return 0
 
 
 def _storage_cfg() -> Optional[dict]:
     st = config.load().get("storage")
     if not st:
-        print("❌ No hay almacenamiento configurado. Ejecuta: metalrun storage create --disk RUTA")
+        print("❌ No storage configured. Run: metalrun storage create --disk PATH")
     return st
 
 
 def root() -> Optional[Path]:
-    """Carpeta raiz lista para usar (monta la imagen si hace falta). None si no se pudo."""
+    """Root folder ready to use (mounts the image if needed). None if that failed."""
     st = _storage_cfg()
     if not st:
         return None
     if st["mode"] == MODE_DIR:
         p = Path(st["root"])
         if not p.exists():
-            print(f"❌ No existe {p}. Esta conectado el disco?")
+            print(f"❌ {p} doesn't exist. Is the disk connected?")
             return None
         return p
     try:
@@ -175,7 +175,7 @@ def mount_cmd() -> int:
     r = root()
     if r is None:
         return 1
-    print(f"✅ Montado en {r}")
+    print(f"✅ Mounted at {r}")
     return 0
 
 
@@ -184,25 +184,25 @@ def unmount(force: bool = False) -> int:
     if not st:
         return 1
     if st["mode"] == MODE_DIR:
-        print("ℹ️  Almacenamiento en carpeta: no hay nada que desmontar")
+        print("ℹ️  Folder storage: nothing to unmount")
         return 0
     mp = mounted_at(Path(st["bundle"]))
     if not mp:
-        print("ℹ️  La imagen no esta montada")
+        print("ℹ️  The image is not mounted")
         return 0
-    from metalrun import wine  # import tardio: wine -> engine -> storage
+    from metalrun import wine  # late import: wine -> engine -> storage
 
     busy = wine.servers_under(mp)
     if busy and not force:
-        # Desmontar con Wine escribiendo en el prefijo puede dejar el registro o descargas a medias.
-        print("❌ Wine sigue usando la imagen en: " + ", ".join(busy))
-        print("   Cierra primero con: metalrun stop   (o usa --force bajo tu responsabilidad)")
+        # Unmounting while Wine writes to the prefix can leave the registry or downloads half-written.
+        print("❌ Wine is still using the image in: " + ", ".join(busy))
+        print("   Close it first with: metalrun stop   (or use --force at your own risk)")
         return 1
     res = _hdiutil(detach_cmd(mp, force))
     if res.returncode != 0:
-        print(f"❌ No se pudo desmontar ({res.stderr.decode().strip()}). Cierra el juego/Steam o usa --force")
+        print(f"❌ Could not unmount ({res.stderr.decode().strip()}). Close the game/Steam or use --force")
         return 1
-    print(f"✅ Desmontado {mp}. Ya puedes expulsar el disco.")
+    print(f"✅ Unmounted {mp}. You can eject the disk now.")
     return 0
 
 
@@ -212,14 +212,14 @@ def status() -> int:
         return 1
     if st["mode"] == MODE_DIR:
         p = Path(st["root"])
-        print(f"Modo: carpeta\nRuta: {p} ({'disponible' if p.exists() else 'NO disponible'})")
+        print(f"Mode: folder\nPath: {p} ({'available' if p.exists() else 'NOT available'})")
         return 0
     bundle = Path(st["bundle"])
-    print("Modo: imagen APFS")
-    print(f"Imagen: {bundle} ({'existe' if bundle.exists() else 'NO encontrada: disco desconectado?'})")
+    print("Mode: APFS image")
+    print(f"Image: {bundle} ({'exists' if bundle.exists() else 'NOT found: disk disconnected?'})")
     mp = mounted_at(bundle) if bundle.exists() else None
-    print(f"Montada: {mp if mp else 'no'}")
+    print(f"Mounted: {mp if mp else 'no'}")
     if mp:
         u = shutil.disk_usage(mp)
-        print(f"Uso: {u.used / doctor.GIB:.1f} GB usados, {u.free / doctor.GIB:.0f} GB libres dentro de la imagen")
+        print(f"Usage: {u.used / doctor.GIB:.1f} GB used, {u.free / doctor.GIB:.0f} GB free inside the image")
     return 0

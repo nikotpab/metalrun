@@ -1,4 +1,4 @@
-"""Registro de Wine visto desde macOS: leer `user.reg` y aplicar cambios con `regedit`."""
+"""The Wine registry seen from macOS: read `user.reg` and apply changes with `regedit`."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ from typing import Dict, List, Optional, Tuple
 
 from metalrun import wine
 
-# (clave bajo HKEY_CURRENT_USER, nombre del valor, dato). El dato es una cadena
-# ("" es valido, p. ej. DLL desactivada) o un DWORD escrito con dword().
+# (key under HKEY_CURRENT_USER, value name, data). The data is a string ("" is valid, e.g. a
+# disabled DLL) or a DWORD written with dword().
 Entry = Tuple[str, str, str]
 
 _STRING_VALUE = re.compile(r'^"((?:[^"\\]|\\.)*)"="((?:[^"\\]|\\.)*)"$')
@@ -18,7 +18,7 @@ _DWORD_VALUE = re.compile(r'^"((?:[^"\\]|\\.)*)"=dword:([0-9a-fA-F]{8})$')
 
 
 def dword(value: int) -> str:
-    """Dato DWORD para una Entry, con el formato de user.reg (p. ej. dword:000000c0)."""
+    """DWORD data for an Entry, in user.reg format (e.g. dword:000000c0)."""
     return f"dword:{value:08x}"
 
 
@@ -27,7 +27,7 @@ def _key_header(key: str) -> str:
 
 
 def parse_section(reg_text: str, key: str) -> Dict[str, str]:
-    """Valores (cadenas y DWORD) de una clave en user.reg (formato de Wine). {} si no existe."""
+    """Values (strings and DWORDs) of a key in user.reg (Wine's format). {} if it doesn't exist."""
     header = _key_header(key).lower()
     values: Dict[str, str] = {}
     inside = False
@@ -47,7 +47,7 @@ def parse_section(reg_text: str, key: str) -> Dict[str, str]:
 
 
 def missing(entries: List[Entry], reg_text: str) -> List[Entry]:
-    """Entradas de `entries` que user.reg no tiene con ese dato."""
+    """Entries of `entries` that user.reg doesn't have with that data."""
     sections: Dict[str, Dict[str, str]] = {}
     out = []
     for key, name, data in entries:
@@ -76,7 +76,7 @@ def user_reg(prefix: Path) -> str:
 
 
 def import_text(prefix: Path, text: str) -> bool:
-    """Importa un .reg (texto REGEDIT4) en el prefijo con `regedit /S`."""
+    """Imports a .reg (REGEDIT4 text) into the prefix with `regedit /S`."""
     with tempfile.NamedTemporaryFile("w", suffix=".reg", delete=False, encoding="utf-8") as f:
         f.write(text)
         path = Path(f.name)
@@ -87,7 +87,7 @@ def import_text(prefix: Path, text: str) -> bool:
 
 
 def apply(prefix: Path, entries: List[Entry]) -> Optional[List[Entry]]:
-    """Escribe las entradas que falten. Devuelve las que escribio, o None si regedit fallo."""
+    """Writes the missing entries. Returns the ones it wrote, or None if regedit failed."""
     todo = missing(entries, user_reg(prefix))
     if todo and not import_text(prefix, reg_file(todo)):
         return None

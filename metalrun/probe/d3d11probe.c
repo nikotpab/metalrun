@@ -1,16 +1,16 @@
 /*
- * d3d11probe: prueba minima de Direct3D 11 para verificar el motor de metalrun.
+ * d3d11probe: minimal Direct3D 11 test to verify metalrun's engine.
  *
- * 1. Enumera el adaptador DXGI (nombre, vendor, memoria).
- * 2. Crea un dispositivo D3D11 (feature level 11_1 / 11_0).
- * 3. Limpia un render target con un color conocido en la GPU, lo copia a una textura
- *    staging y lee el pixel de vuelta para comprobar que la GPU hizo el trabajo.
- * 4. Mide 2000 clears + readback.
+ * 1. Enumerates the DXGI adapter (name, vendor, memory).
+ * 2. Creates a D3D11 device (feature level 11_1 / 11_0).
+ * 3. Clears a render target with a known color on the GPU, copies it to a staging texture
+ *    and reads the pixel back to check that the GPU did the work.
+ * 4. Measures 2000 clears + readback.
  *
- * Salida: lineas "clave=valor" (las parsea `metalrun engine probe`).
- * Codigo de salida: 0 = OK; >0 = etapa que fallo.
+ * Output: "key=value" lines (parsed by `metalrun engine probe`).
+ * Exit code: 0 = OK; >0 = the stage that failed.
  *
- * Compilar: x86_64-w64-mingw32-gcc -O2 -s -o d3d11probe.exe d3d11probe.c -ld3d11 -ldxgi -ldxguid
+ * Build: x86_64-w64-mingw32-gcc -O2 -s -o d3d11probe.exe d3d11probe.c -ld3d11 -ldxgi -ldxguid
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
@@ -54,7 +54,7 @@ static double now_ms(void) {
     return (double)c.QuadPart * 1000.0 / (double)f.QuadPart;
 }
 
-/* Lee el pixel (0,0) de `rt` copiandolo a `staging`. Devuelve 0 si pudo mapear. */
+/* Reads pixel (0,0) of `rt` by copying it to `staging`. Returns 0 if it could map it. */
 static int read_pixel(ID3D11DeviceContext *ctx, ID3D11Texture2D *rt, ID3D11Texture2D *staging, BYTE out[4]) {
     D3D11_MAPPED_SUBRESOURCE map;
     ID3D11DeviceContext_CopyResource(ctx, (ID3D11Resource *)staging, (ID3D11Resource *)rt);
@@ -126,7 +126,7 @@ int main(void) {
     ID3D11DeviceContext_ClearRenderTargetView(ctx, rtv, color);
     if (read_pixel(ctx, rt, staging, px)) return fail("Map", E_FAIL, 8);
     printf("pixel=%u,%u,%u,%u\n", px[0], px[1], px[2], px[3]);
-    /* 0.25/0.5/0.75 en UNORM8 -> ~64/128/191; se tolera +-2 por redondeo. */
+    /* 0.25/0.5/0.75 in UNORM8 -> ~64/128/191; +-2 is tolerated for rounding. */
     if (abs(px[0] - 64) > 2 || abs(px[1] - 128) > 2 || abs(px[2] - 191) > 2 || px[3] != 255)
         return fail("pixel_mismatch", E_FAIL, 9);
 

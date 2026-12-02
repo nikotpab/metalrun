@@ -1,0 +1,17 @@
+name: Feature request
+description: Suggest an improvement
+labels: [enhancement]
+body:
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope
+      options:
+        - label: This is not about GTA Online, anti-cheat, DRM or redistributing game or vendor files
+          required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like and why
+    validations:
+      required: true

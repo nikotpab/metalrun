@@ -4,7 +4,7 @@ import xml.etree.ElementTree as ET
 
 from metalrun import tune
 
-# Extracto con la estructura de un settings.xml real de GTA V (valores de ejemplo).
+# Excerpt with the structure of a real GTA V settings.xml (sample values).
 SAMPLE = """<?xml version="1.0" encoding="UTF-8"?>
 <Settings>
   <version value="27" />
@@ -32,7 +32,7 @@ SAMPLE = """<?xml version="1.0" encoding="UTF-8"?>
 </Settings>
 """
 
-# Salida real (recortada) de `system_profiler -json SPDisplaysDataType` en un MacBook Air M5.
+# Real (trimmed) output of `system_profiler -json SPDisplaysDataType` on a MacBook Air M5.
 PROFILER = json.dumps(
     {
         "SPDisplaysDataType": [
@@ -77,62 +77,62 @@ class DisplayTest(unittest.TestCase):
 
 class VideoTest(unittest.TestCase):
     def test_fullscreen_native(self):
-        v = tune.video_settings(AIR, tune.PANTALLA_COMPLETA, "nativa")
+        v = tune.video_settings(AIR, tune.MODE_FULLSCREEN, "native")
         self.assertEqual(v[("video", "Windowed")], "0")
         self.assertEqual((v[("video", "ScreenWidth")], v[("video", "ScreenHeight")]), ("2560", "1664"))
         self.assertEqual(v[("video", "RefreshRate")], "60")
         self.assertEqual(v[("video", "VSync")], "1")
 
     def test_borderless_uses_desktop_size(self):
-        v = tune.video_settings(AIR, tune.PANTALLA_VENTANA, "nativa")
+        v = tune.video_settings(AIR, tune.MODE_WINDOWED, "native")
         self.assertEqual(v[("video", "Windowed")], "2")
         self.assertEqual((v[("video", "ScreenWidth")], v[("video", "ScreenHeight")]), ("1470", "956"))
 
     def test_fullscreen_below_notch(self):
         notch = tune.Display(native=(2560, 1664), desktop=(1280, 832), refresh=60, notch=True)
-        v = tune.video_settings(notch, tune.PANTALLA_COMPLETA, "nativa")
+        v = tune.video_settings(notch, tune.MODE_FULLSCREEN, "native")
         self.assertEqual((v[("video", "ScreenWidth")], v[("video", "ScreenHeight")]), ("2560", "1600"))
-        v = tune.video_settings(notch, tune.PANTALLA_COMPLETA, "escritorio")
+        v = tune.video_settings(notch, tune.MODE_FULLSCREEN, "desktop")
         self.assertEqual((v[("video", "ScreenWidth")], v[("video", "ScreenHeight")]), ("1280", "800"))
-        # Sin bordes no hay Space propio: la ventana cubre tambien la franja del notch.
-        v = tune.video_settings(notch, tune.PANTALLA_VENTANA, "nativa")
+        # Borderless has no Space of its own: the window also covers the notch strip.
+        v = tune.video_settings(notch, tune.MODE_WINDOWED, "native")
         self.assertEqual((v[("video", "ScreenWidth")], v[("video", "ScreenHeight")]), ("1280", "832"))
 
     def test_below_notch_other_macbooks(self):
         self.assertEqual(tune.below_notch((3024, 1964)), (3024, 1890))  # MacBook Pro 14"
         self.assertEqual(tune.below_notch((3456, 2234)), (3456, 2160))  # MacBook Pro 16"
         self.assertEqual(tune.below_notch((2880, 1864)), (2880, 1800))  # MacBook Air 15"
-        self.assertEqual(tune.below_notch((1920, 1080)), (1920, 1080))  # 16:9, nada que recortar
+        self.assertEqual(tune.below_notch((1920, 1080)), (1920, 1080))  # 16:9, nothing to trim
 
     def test_retina_uses_full_native_resolution(self):
         notch = tune.Display(native=(2560, 1664), desktop=(1280, 832), refresh=60, notch=True)
-        # Con Retina la ventana del modo debe cubrir la pantalla entera para entrar en su Space.
-        for pantalla in (tune.PANTALLA_COMPLETA, tune.PANTALLA_VENTANA):
-            for resolution in ("nativa", "escritorio"):
-                v = tune.video_settings(notch, pantalla, resolution, retina_mode=True)
+        # With Retina the mode's window must cover the whole screen to enter its Space.
+        for mode in (tune.MODE_FULLSCREEN, tune.MODE_WINDOWED):
+            for resolution in ("native", "desktop"):
+                v = tune.video_settings(notch, mode, resolution, retina_mode=True)
                 self.assertEqual((v[("video", "ScreenWidth")], v[("video", "ScreenHeight")]), ("2560", "1664"))
                 self.assertEqual(v[("video", "RefreshRate")], "60")
 
     def test_retina_frame_scaling_per_preset(self):
-        sampling = lambda preset, retina_mode: tune.settings_for(preset, "completa", AIR, retina_mode)[
+        sampling = lambda preset, retina_mode: tune.settings_for(preset, "fullscreen", AIR, retina_mode)[
             ("graphics", "SamplingMode")
         ]
-        self.assertEqual(sampling("equilibrado", True), tune.SAMPLING_HALF)
-        self.assertEqual(sampling("rendimiento", True), tune.SAMPLING_HALF)
-        self.assertEqual(sampling("calidad", True), tune.SAMPLING_NATIVE)
-        # Sin Retina el juego ya se dibuja en puntos: sin escalado extra.
+        self.assertEqual(sampling("balanced", True), tune.SAMPLING_HALF)
+        self.assertEqual(sampling("performance", True), tune.SAMPLING_HALF)
+        self.assertEqual(sampling("quality", True), tune.SAMPLING_NATIVE)
+        # Without Retina the game already renders in points: no extra scaling.
         for preset in tune.PRESETS:
             self.assertEqual(sampling(preset, False), "0")
 
     def test_unknown_display_keeps_resolution(self):
-        v = tune.video_settings(None, tune.PANTALLA_COMPLETA, "nativa")
+        v = tune.video_settings(None, tune.MODE_FULLSCREEN, "native")
         self.assertNotIn(("video", "ScreenWidth"), v)
         self.assertEqual(v[("video", "Windowed")], "0")
 
 
 class ApplyTest(unittest.TestCase):
     def test_changes_only_existing_nodes(self):
-        new_xml, changes, missing = tune.apply_preset(SAMPLE, tune.settings_for("equilibrado", "completa", AIR))
+        new_xml, changes, missing = tune.apply_preset(SAMPLE, tune.settings_for("balanced", "fullscreen", AIR))
         root = _root(new_xml)
         self.assertEqual(root.find("video/Windowed").get("value"), "0")
         self.assertEqual(root.find("video/VSync").get("value"), "1")
@@ -140,7 +140,7 @@ class ApplyTest(unittest.TestCase):
         self.assertEqual(root.find("graphics/MSAA").get("value"), "0")
         self.assertEqual(root.find("graphics/AnisotropicFiltering").get("value"), "16")
         self.assertEqual(root.find("graphics/FXAA_Enabled").get("value"), "true")
-        # Nodos que no existen se reportan, no se crean.
+        # Missing nodes are reported, not created.
         self.assertIn("graphics/HdStreamingInFlight", missing)
         self.assertIsNone(root.find("graphics/HdStreamingInFlight"))
         self.assertEqual(root.findtext("VideoCardDescription"), "AMD Compatibility Mode")
@@ -152,7 +152,7 @@ class ApplyTest(unittest.TestCase):
         self.assertEqual(changes, ["configSource: SMC_AUTO -> SMC_USER"])
 
     def test_idempotent(self):
-        settings = tune.settings_for("calidad", "completa", AIR)
+        settings = tune.settings_for("quality", "fullscreen", AIR)
         once, _, _ = tune.apply_preset(SAMPLE, settings)
         _, changes, _ = tune.apply_preset(once, settings)
         self.assertEqual(changes, [])

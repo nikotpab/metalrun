@@ -1,0 +1,38 @@
+name: Bug report
+description: Something doesn't work with metalrun
+labels: [bug]
+body:
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope
+      options:
+        - label: This is about GTA V Story Mode with my own copy of the game (not GTA Online, anti-cheat or DRM)
+          required: true
+        - label: I removed personal information (user names, account names, IP addresses) from what I paste below
+          required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac model, RAM and macOS version
+      placeholder: MacBook Air M5, 16 GB, macOS 27.2
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The command you ran, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: Output of ./metalrun.sh status
+      render: text
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log lines
+      description: From ~/Library/Application Support/metalrun/logs (newest file).
+      render: text

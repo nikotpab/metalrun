@@ -7,9 +7,9 @@ from metalrun import cache, status
 
 class StatusHelpersTest(unittest.TestCase):
     def test_describe_state(self):
-        self.assertEqual(status.describe_state(4), "instalado")
-        self.assertEqual(status.describe_state(1026), "actualizando, necesita actualizar")
-        self.assertEqual(status.describe_state(None), "desconocido")
+        self.assertEqual(status.describe_state(4), "installed")
+        self.assertEqual(status.describe_state(1026), "updating, needs an update")
+        self.assertEqual(status.describe_state(None), "unknown")
 
     def test_parse_acf_number(self):
         acf = '"BytesToDownload"\t\t"124602905312"\n"BytesDownloaded"\t\t"0"'
@@ -34,9 +34,9 @@ class CacheTest(unittest.TestCase):
         self.assertFalse(cache.is_exe_running("GTA5.exe", "C:\\x\\PlayGTAV.exe\n"))
 
     def test_is_exe_running_path_with_dash(self):
-        ps = "C:\\Juegos\\Grand Theft Auto V - Legacy\\GTA5.exe -scOfflineOnly\n"
+        ps = "C:\\Games\\Grand Theft Auto V - Legacy\\GTA5.exe -scOfflineOnly\n"
         self.assertTrue(cache.is_exe_running("GTA5.exe", ps))
-        # No confundir con un ejecutable que solo termina igual.
+        # Don't confuse it with an executable that merely ends the same way.
         self.assertFalse(cache.is_exe_running("GTA5.exe", "C:\\x\\NoGTA5.exe\n"))
 
     def test_entries_and_size(self):

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from metalrun import fullscreen, registry
 
-# Prefijo de una version anterior de metalrun: captura de pantallas y sin pantalla completa nativa.
+# Prefix from an older metalrun version: display capture and no native fullscreen.
 OLD_USER_REG = """WINE REGISTRY Version 2
 
 [Software\\\\Wine\\\\AppDefaults\\\\GTA5.exe\\\\Mac Driver] 1796179236

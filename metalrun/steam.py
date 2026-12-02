@@ -1,8 +1,8 @@
-"""Steam para Windows dentro de un prefijo de metalrun.
+"""Steam for Windows inside a metalrun prefix.
 
-`metalrun init` crea el prefijo `prefixes/steam`, descarga el instalador oficial de Valve y lo
-instala en modo silencioso. `metalrun steam` abre el cliente (el usuario inicia sesion y descarga
-el juego desde ahi). metalrun nunca maneja credenciales de Steam.
+`metalrun init` creates the `prefixes/steam` prefix, downloads Valve's official installer and runs
+it silently. `metalrun steam` opens the client (the user signs in and downloads the game from
+there). metalrun never handles Steam credentials.
 """
 
 from __future__ import annotations
@@ -22,10 +22,10 @@ SETUP_URL = "https://cdn.akamai.steamstatic.com/client/installer/SteamSetup.exe"
 PREFIX_NAME = "steam"
 STEAM_DIR_WIN = r"C:\Program Files (x86)\Steam"
 STEAM_EXE_WIN = STEAM_DIR_WIN + r"\steam.exe"
-# El proceso GPU de steamwebhelper (CEF) se cae en Wine/macOS (c0000005, 3 reinicios y Steam
-# apaga la UI). Con estos flags oficiales del cliente la UI renderiza por software y es estable.
+# steamwebhelper's GPU process (CEF) crashes on Wine/macOS (c0000005; after 3 restarts Steam turns
+# its UI off). With these official client flags the UI renders in software and is stable.
 DEFAULT_ARGS = ["-cef-disable-gpu", "-cef-disable-sandbox"]
-# Marca que deben tener los instaladores de Valve (certificado Authenticode embebido).
+# Marker Valve's installers must carry (embedded Authenticode certificate).
 VALVE_MARKER = b"Valve Corp."
 
 
@@ -37,17 +37,17 @@ def is_installed(prefix: Path) -> bool:
     return (steam_dir(prefix) / "steam.exe").exists() or (steam_dir(prefix) / "Steam.exe").exists()
 
 
-# --- Funciones puras -----------------------------------------------------------
+# --- Pure functions --------------------------------------------------------------
 
 
 def looks_like_valve_installer(data: bytes) -> Optional[str]:
-    """None si `data` parece el instalador oficial; si no, el motivo."""
+    """None if `data` looks like the official installer; otherwise the reason."""
     if not data.startswith(b"MZ"):
-        return "no es un ejecutable de Windows"
+        return "not a Windows executable"
     if b"Nullsoft" not in data:
-        return "no es un instalador NSIS"
+        return "not an NSIS installer"
     if VALVE_MARKER not in data:
-        return "no trae el certificado de Valve"
+        return "doesn't carry Valve's certificate"
     return None
 
 
@@ -55,16 +55,16 @@ def steam_args(extra: Optional[List[str]] = None, defaults: bool = True) -> List
     return [STEAM_EXE_WIN] + (DEFAULT_ARGS if defaults else []) + list(extra or [])
 
 
-# --- Operaciones ---------------------------------------------------------------
+# --- Operations ------------------------------------------------------------------
 
 
 def download_setup(dest: Path, url: str = SETUP_URL) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
-    with urllib.request.urlopen(url, timeout=60) as resp:  # noqa: S310 (URL fija https de Valve)
+    with urllib.request.urlopen(url, timeout=60) as resp:  # noqa: S310 (fixed https URL from Valve)
         data = resp.read()
     reason = looks_like_valve_installer(data)
     if reason:
-        raise RuntimeError(f"Descarga de SteamSetup.exe rechazada: {reason}")
+        raise RuntimeError(f"SteamSetup.exe download rejected: {reason}")
     dest.write_bytes(data)
     print(f"   SteamSetup.exe: {len(data) // 1024} KB, sha256 {hashlib.sha256(data).hexdigest()[:16]}...")
     return dest
@@ -77,31 +77,31 @@ def prefix() -> Optional[Path]:
 
 def init() -> int:
     if not engine.wine_bin().exists():
-        print(f"❌ Motor no instalado. Ejecuta: brew install --cask {engine.CASK}")
+        print("❌ Engine not installed. Build it with: metalrun engine build")
         return 1
     pfx = prefix()
     if pfx is None:
         return 1
     if not (pfx / "system.reg").exists():
-        print(f"Creando prefijo en {pfx}...")
+        print(f"Creating prefix in {pfx}...")
     wine.ensure_prefix(pfx)
     if is_installed(pfx):
-        print(f"✅ Steam ya esta instalado en {steam_dir(pfx)}")
+        print(f"✅ Steam is already installed in {steam_dir(pfx)}")
         return 0
-    print("Descargando instalador oficial de Steam...")
+    print("Downloading the official Steam installer...")
     try:
         setup = download_setup(config.config_dir() / "downloads" / "SteamSetup.exe")
     except (OSError, RuntimeError) as e:
         print(f"❌ {e}")
         return 1
-    print("Instalando Steam (silencioso)...")
+    print("Installing Steam (silent)...")
     res = wine.run(pfx, [str(setup), "/S"], timeout=300)
     wine.wineserver_wait(pfx)
     if res.returncode != 0 or not is_installed(pfx):
-        print(f"❌ El instalador termino con codigo {res.returncode} y Steam no quedo instalado")
+        print(f"❌ The installer exited with code {res.returncode} and Steam was not installed")
         return 1
-    print(f"✅ Steam instalado en {steam_dir(pfx)}")
-    print("   Siguiente: metalrun steam   (abre Steam para iniciar sesion e instalar el juego)")
+    print(f"✅ Steam installed in {steam_dir(pfx)}")
+    print("   Next: metalrun steam   (opens Steam to sign in and install the game)")
     return 0
 
 
@@ -117,7 +117,7 @@ def logs_dir() -> Path:
 
 
 def logs_to_delete(names: List[str], keep: int = LOGS_KEEP) -> List[str]:
-    """Logs viejos de Steam a borrar (los nombres llevan fecha, asi que orden = antiguedad)."""
+    """Old Steam logs to delete (names carry the date, so sort order = age)."""
     logs = sorted(n for n in names if n.startswith("steam-") and n.endswith(".log"))
     return logs[:-keep] if keep > 0 and len(logs) > keep else ([] if keep > 0 else logs)
 
@@ -128,9 +128,9 @@ def _rotate_logs() -> None:
         (d / name).unlink(missing_ok=True)
 
 
-# --- Sesion: con que opciones se abrio el Steam que esta corriendo ------------------
-# Los juegos heredan el entorno de steam.exe, y en macOS no se puede leer el entorno de un
-# proceso de Wine con ps: metalrun lo anota al lanzar Steam.
+# --- Session: the options the running Steam was opened with ------------------------
+# Games inherit steam.exe's environment, and on macOS the environment of a Wine process can't be
+# read with ps: metalrun records it when it launches Steam.
 
 
 def _session_path() -> Path:
@@ -144,7 +144,7 @@ def save_session(env: Dict[str, str]) -> None:
 
 
 def load_session() -> Optional[Dict[str, str]]:
-    """Entorno con que se abrio el Steam actual, o None si no hay sesion conocida."""
+    """Environment the current Steam was opened with, or None if there is no known session."""
     path = _session_path()
     if not path.exists() or not is_running():
         return None
@@ -161,15 +161,15 @@ def clear_session() -> None:
 def launch(
     extra: Optional[List[str]] = None, defaults: bool = True, extra_env: Optional[Dict[str, str]] = None
 ) -> int:
-    """Abre el cliente de Steam en segundo plano y devuelve enseguida.
+    """Opens the Steam client in the background and returns right away.
 
-    `extra_env` se hereda en los juegos que lance Steam (variables de D3DMetal, etc.).
+    Games launched by Steam inherit `extra_env` (D3DMetal variables, etc.).
     """
     pfx = prefix()
     if pfx is None:
         return 1
     if not is_installed(pfx):
-        print("❌ Steam no esta instalado. Ejecuta: metalrun init")
+        print("❌ Steam is not installed. Run: metalrun init")
         return 1
     starting = not is_running()
     _rotate_logs()
@@ -186,25 +186,25 @@ def launch(
             start_new_session=True,
         )
     if starting:
-        # Solo el primer steam.exe fija el entorno; los siguientes solo reenvian ordenes.
+        # Only the first steam.exe sets the environment; later ones just forward commands.
         save_session({**(extra_env or {}), "WINEMSYNC": env["WINEMSYNC"]})
-    print(f"✅ Steam abriendose. Log: {log}")
+    print(f"✅ Steam is starting. Log: {log}")
     return 0
 
 
 def is_running() -> bool:
-    """True si hay un cliente de Steam de Wine corriendo."""
+    """True if a Wine Steam client is running."""
     out = subprocess.run(["ps", "-axo", "command"], capture_output=True, text=True).stdout
     return any(l.lower().startswith("c:\\program files (x86)\\steam\\steam.exe") for l in out.splitlines())
 
 
 def stop(timeout: int = 60) -> int:
-    """Cierra Steam de forma ordenada (steam.exe -shutdown) y, si no termina, mata el prefijo."""
+    """Closes Steam cleanly (steam.exe -shutdown) and, if it doesn't exit, kills the prefix."""
     pfx = prefix()
     if pfx is None:
         return 1
     if is_running() and is_installed(pfx):
-        print("Cerrando Steam (esperando a que guarde descargas y configuracion)...")
+        print("Closing Steam (waiting for it to save downloads and settings)...")
         try:
             subprocess.run(
                 [str(engine.wine_bin()), STEAM_EXE_WIN, "-shutdown"],
@@ -214,10 +214,10 @@ def stop(timeout: int = 60) -> int:
                 timeout=60,
             )
         except subprocess.TimeoutExpired:
-            pass  # se fuerza abajo si los procesos no terminan
+            pass  # forced below if the processes don't exit
     if not wine.wineserver_wait(pfx, timeout=timeout):
-        print(f"⚠️  Steam no termino en {timeout} s: forzando cierre")
+        print(f"⚠️  Steam didn't exit within {timeout} s: forcing it to close")
         wine.wineserver_kill(pfx)
     clear_session()
-    print("✅ Steam y los procesos de Wine del prefijo steam detenidos")
+    print("✅ Steam and the Wine processes of the steam prefix stopped")
     return 0

@@ -1,19 +1,18 @@
-"""Pantalla completa nativa de macOS para GTA V (opcion NativeFullscreen del driver de Mac).
+"""macOS native fullscreen for GTA V (NativeFullscreen option of the Mac driver).
 
-D3DMetal no cambia la resolucion de la pantalla: su "pantalla completa" es una ventana sin bordes
-del tamano del escritorio en la que escala la imagen del juego. El driver de Mac de Wine, sin mas,
-la sube sobre la barra de menu y el Dock, pero sigue siendo una ventana del escritorio. Con
-CaptureDisplaysForFullscreen ademas captura las pantallas: apaga las demas pantallas y desactiva
-los gestos del trackpad.
+D3DMetal doesn't change the display mode: its "fullscreen" is a borderless window the size of the
+desktop in which it scales the game's image. On its own, Wine's Mac driver raises that window above
+the menu bar and the Dock, but it is still a desktop window. CaptureDisplaysForFullscreen also
+captures the displays: it turns the other displays off and disables trackpad gestures.
 
-El parche `winemac-native-fullscreen` de metalrun agrega la opcion NativeFullscreen: esa ventana
-entra en la pantalla completa nativa de macOS, en su propio Space, como con el boton verde de
-cualquier app. Los gestos cambian de Space, las demas pantallas siguen funcionando, Cmd+Tab va y
-vuelve, la barra de menu y el Dock no aparecen en los bordes y el cursor oculto del juego no llega a
-las esquinas activas. En Macs con notch el juego queda debajo de la camara.
+metalrun's `winemac-native-fullscreen` patch adds the NativeFullscreen option: that window enters
+macOS native fullscreen, in its own Space, like the green button of any app. Gestures switch Spaces,
+other displays keep working, Cmd+Tab goes back and forth, the menu bar and Dock don't appear at the
+edges and the game's hidden cursor stays away from hot corners. On Macs with a notch the game sits
+below the camera.
 
-Solo para GTA5.exe: Steam y el Rockstar Games Launcher siguen como ventanas normales. Wine lee las
-opciones al arrancar el proceso del juego.
+GTA5.exe only: Steam and the Rockstar Games Launcher remain normal windows. Wine reads the options
+when the game process starts.
 """
 
 from __future__ import annotations
@@ -27,17 +26,17 @@ GAME_EXE = "GTA5.exe"
 KEY = r"Software\Wine\AppDefaults" + "\\" + GAME_EXE + r"\Mac Driver"
 NATIVE = "NativeFullscreen"
 CAPTURE = "CaptureDisplaysForFullscreen"
-# El nombre de la opcion aparece en winemac.so solo si el motor se compilo con el parche.
+# The option name only appears in winemac.so if the engine was built with the patch.
 ENGINE_MARKER = NATIVE.encode()
 
 
 def entries(native: bool) -> List[registry.Entry]:
-    """Valores de registro de GTA5.exe. La captura de pantallas queda siempre desactivada."""
+    """Registry values for GTA5.exe. Display capture always stays off."""
     return [(KEY, NATIVE, "y" if native else "n"), (KEY, CAPTURE, "n")]
 
 
 def configured(reg_text: str) -> Optional[bool]:
-    """Si GTA5.exe tiene la pantalla completa nativa activada en user.reg; None si no hay valor."""
+    """Whether GTA5.exe has native fullscreen enabled in user.reg; None if there is no value."""
     value = registry.parse_section(reg_text, KEY).get(NATIVE.lower())
     if value is None:
         return None
@@ -45,7 +44,7 @@ def configured(reg_text: str) -> Optional[bool]:
 
 
 def engine_supports(lib: Optional[Path] = None) -> Optional[bool]:
-    """Si el driver de Mac del motor tiene el parche; None si no se encuentra el archivo."""
+    """Whether the engine's Mac driver has the patch; None if the file can't be found."""
     so = (lib or engine.wine_lib()) / "wine" / "x86_64-unix" / "winemac.so"
     try:
         return ENGINE_MARKER in so.read_bytes()
@@ -54,10 +53,11 @@ def engine_supports(lib: Optional[Path] = None) -> Optional[bool]:
 
 
 def ensure(native: Optional[bool] = None, prefix: Optional[Path] = None, quiet: bool = False) -> bool:
-    """Fija la pantalla completa de GTA V.
+    """Sets GTA V's fullscreen behavior.
 
-    Con `native=None` mantiene lo elegido con `metalrun tune --pantalla` y, si no hay nada, activa la
-    pantalla completa nativa. En ambos casos quita la captura de pantallas de versiones anteriores.
+    With `native=None` it keeps what was chosen with `metalrun tune --mode` and, if nothing was
+    chosen, enables native fullscreen. In both cases it removes display capture left by older
+    versions.
     """
     prefix = prefix or steam.prefix()
     if prefix is None:
@@ -67,14 +67,14 @@ def ensure(native: Optional[bool] = None, prefix: Optional[Path] = None, quiet: 
         native = True if current is None else current
     written = registry.apply(prefix, entries(native))
     if written is None:
-        print("❌ No se pudo escribir en el registro la opcion de pantalla completa")
+        print("❌ Could not write the fullscreen option to the registry")
         return False
     if not quiet:
         if native and engine_supports() is False:
-            print("⚠️  Tu motor no tiene la pantalla completa nativa: recompilalo con `metalrun engine build`")
+            print("⚠️  Your engine doesn't have native fullscreen: rebuild it with `metalrun engine build`")
         if written:
             if native:
-                print("✅ GTA V en pantalla completa nativa de macOS (Space propio; gestos y otras pantallas siguen funcionando)")
+                print("✅ GTA V in macOS native fullscreen (its own Space; gestures and other displays keep working)")
             else:
-                print("✅ GTA V en ventana sin bordes, sin pantalla completa nativa")
+                print("✅ GTA V in a borderless window, without native fullscreen")
     return True

@@ -1,3 +1,11 @@
+metalrun patch for Wine (CrossOver 26.3.0 sources).
+
+Steam's UI (steamwebhelper) and the Rockstar Games Launcher (SocialClubHelper) are CEF apps whose
+GPU process composites into a window owned by another process, which shows up black or invisible
+on macOS. Adds --in-process-gpu to the main CEF process of those two executables.
+
+SPDX-License-Identifier: LGPL-2.1-or-later (the license of the Wine code it modifies)
+
 --- a/dlls/kernelbase/process.c
 +++ b/dlls/kernelbase/process.c
 @@ -552,6 +552,27 @@
@@ -6,9 +14,9 @@
          startup_info->lpDesktop = winsta0_defaultW;
 +    }
 +
-+    /* metalrun: la UI de Steam (steamwebhelper) y la del Rockstar Games Launcher (SocialClubHelper),
-+     * ambas CEF, no se ven en macOS porque el proceso GPU compone en una ventana de otro proceso.
-+     * Se fuerza el GPU dentro del proceso del navegador (solo el principal: los hijos llevan --type=). */
++    /* metalrun: the Steam UI (steamwebhelper) and the Rockstar Games Launcher UI (SocialClubHelper),
++     * both CEF, are invisible on macOS because the GPU process composites into another process's
++     * window. The GPU is forced into the browser process (main process only: children carry --type=). */
 +    if (tidy_cmdline && (wcsstr( tidy_cmdline, L"steamwebhelper.exe" ) || wcsstr( tidy_cmdline, L"SocialClubHelper.exe" ))
 +        && !wcsstr( tidy_cmdline, L"--type=" )
 +        && !wcsstr( tidy_cmdline, L"--in-process-gpu" ))

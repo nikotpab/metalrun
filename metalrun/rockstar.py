@@ -1,18 +1,18 @@
-"""Arreglo del Rockstar Games Launcher con D3DMetal.
+"""Rockstar Games Launcher fix for D3DMetal.
 
-El launcher (Launcher.exe 1.0.110+) dibuja su ventana con Direct2D sobre un dispositivo D3D10.1.
-D3DMetal no implementa D3D10, asi que con sus d3d11/dxgi el launcher muestra "The Rockstar Games
-Launcher failed to initialize!" y GTA V no arranca ("Unable to launch game").
+The launcher (Launcher.exe 1.0.110+) draws its window with Direct2D on top of a D3D10.1 device.
+D3DMetal doesn't implement D3D10, so with its d3d11/dxgi the launcher shows "The Rockstar Games
+Launcher failed to initialize!" and GTA V doesn't start ("Unable to launch game").
 
-Solucion (la misma que aplica Whisky 3.10.2, frankea/Whisky#382):
-- Copiar el d3d11.dll y dxgi.dll propios de Wine (los que D3DMetal reemplazo; metalrun guarda el
-  original al instalar D3DMetal) a system32 del prefijo como DLL *nativas*: se borra la marca
-  "Wine builtin DLL" para que el cargador no las cambie por las de lib/wine (D3DMetal).
-- Global: d3d11/dxgi = builtin, para que todo lo demas (Steam, GTA5.exe) siga en D3DMetal.
-- Solo Launcher.exe: d3d11/dxgi = native,builtin (las de Wine), renderer OpenGL de wined3d
-  (con Vulkan/MoltenVK el launcher se cae) y sin d3d12/nvapi.
+Fix (the same one Whisky 3.10.2 applies, frankea/Whisky#382):
+- Copy Wine's own d3d11.dll and dxgi.dll (the ones D3DMetal replaced; metalrun keeps the original
+  when it installs D3DMetal) to the prefix's system32 as *native* DLLs: the "Wine builtin DLL"
+  marker is erased so the loader doesn't swap them for the ones in lib/wine (D3DMetal).
+- Globally: d3d11/dxgi = builtin, so everything else (Steam, GTA5.exe) stays on D3DMetal.
+- Launcher.exe only: d3d11/dxgi = native,builtin (Wine's), wined3d's OpenGL renderer (with
+  Vulkan/MoltenVK the launcher crashes) and no d3d12/nvapi.
 
-El juego no cambia: GTA5.exe usa D3DMetal como siempre.
+The game doesn't change: GTA5.exe uses D3DMetal as always.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from metalrun import engine, registry, steam
-from metalrun.registry import parse_section as parse_reg_section, reg_file  # noqa: F401 (API publica)
+from metalrun.registry import parse_section as parse_reg_section, reg_file  # noqa: F401 (public API)
 
 BUILTIN_MARKER = b"Wine builtin DLL"
 MARKER_OFFSET = 0x40
@@ -36,7 +36,7 @@ APP_KEY = r"Software\Wine\AppDefaults" + "\\" + LAUNCHER_EXE
 APP_DLL_KEY = APP_KEY + r"\DllOverrides"
 APP_D3D_KEY = APP_KEY + r"\Direct3D"
 
-# (clave bajo HKCU, valor, dato). "" desactiva la DLL.
+# (key under HKCU, value, data). "" disables the DLL.
 REGISTRY: List[registry.Entry] = [
     (GLOBAL_KEY, "d3d11", "builtin"),
     (GLOBAL_KEY, "dxgi", "builtin"),
@@ -51,7 +51,7 @@ REGISTRY: List[registry.Entry] = [
 ]
 
 
-# --- Funciones puras -----------------------------------------------------------
+# --- Pure functions --------------------------------------------------------------
 
 
 def has_builtin_marker(data: bytes) -> bool:
@@ -59,9 +59,9 @@ def has_builtin_marker(data: bytes) -> bool:
 
 
 def strip_builtin_marker(data: bytes) -> bytes:
-    """Convierte una DLL builtin de Wine en 'nativa' para el cargador (borra la marca)."""
+    """Turns a Wine builtin DLL into a 'native' one for the loader (erases the marker)."""
     if not data.startswith(b"MZ") or not has_builtin_marker(data):
-        raise ValueError("no es una DLL builtin de Wine")
+        raise ValueError("not a Wine builtin DLL")
     out = bytearray(data)
     out[MARKER_OFFSET : MARKER_OFFSET + len(BUILTIN_MARKER)] = b"\0" * len(BUILTIN_MARKER)
     return bytes(out)
@@ -71,11 +71,11 @@ def missing_registry(reg_text: str) -> List[registry.Entry]:
     return registry.missing(REGISTRY, reg_text)
 
 
-# --- Operaciones ---------------------------------------------------------------
+# --- Operations ------------------------------------------------------------------
 
 
 def original_dir() -> Path:
-    """DLL de Wine que D3DMetal reemplazo (guardadas por `engine update-d3dmetal`)."""
+    """Wine DLLs that D3DMetal replaced (kept by `engine update-d3dmetal`)."""
     return engine.backup_root() / engine.ORIGINAL / "wine" / "x86_64-windows"
 
 
@@ -84,7 +84,7 @@ def _sha(data: bytes) -> str:
 
 
 def needed() -> bool:
-    """Solo hace falta si el motor tiene D3DMetal (sus d3d11/dxgi no saben hacer D3D10)."""
+    """Only needed when the engine has D3DMetal (its d3d11/dxgi can't do D3D10)."""
     return all((original_dir() / f"{n}.dll").exists() for n in WINE_D3D_DLLS)
 
 
@@ -107,7 +107,7 @@ def _install_dlls(prefix: Path) -> List[str]:
 
 
 def ensure(prefix: Optional[Path] = None, quiet: bool = False) -> bool:
-    """Aplica el arreglo si falta. Idempotente; True si quedo aplicado (o no hace falta)."""
+    """Applies the fix if missing. Idempotent; True if it is applied (or not needed)."""
     if not needed():
         return True
     prefix = prefix or steam.prefix()
@@ -116,10 +116,10 @@ def ensure(prefix: Optional[Path] = None, quiet: bool = False) -> bool:
     changed = _install_dlls(prefix)
     written = registry.apply(prefix, REGISTRY)
     if written is None:
-        print("❌ No se pudo escribir el registro para el Rockstar Games Launcher")
+        print("❌ Could not write the registry for the Rockstar Games Launcher")
         return False
     if (changed or written) and not quiet:
-        print("✅ Rockstar Games Launcher: Direct3D de Wine para el launcher (el juego sigue en D3DMetal)")
+        print("✅ Rockstar Games Launcher: Wine's Direct3D for the launcher (the game stays on D3DMetal)")
     return True
 
 
@@ -135,7 +135,7 @@ def undo(prefix: Optional[Path] = None) -> int:
     lines = ["REGEDIT4", "", "[-HKEY_CURRENT_USER\\" + APP_KEY + "]", "", "[HKEY_CURRENT_USER\\" + GLOBAL_KEY + "]"]
     lines += [f'"{n}"=-' for n in WINE_D3D_DLLS]
     ok = registry.import_text(prefix, "\n".join(lines) + "\n")
-    print("✅ Arreglo del Rockstar Games Launcher deshecho" if ok else "❌ regedit fallo")
+    print("✅ Rockstar Games Launcher fix undone" if ok else "❌ regedit failed")
     return 0 if ok else 1
 
 
@@ -143,6 +143,6 @@ def cmd(undo_fix: bool = False) -> int:
     if undo_fix:
         return undo()
     if not needed():
-        print("ℹ️  El motor no tiene D3DMetal instalado: el launcher no necesita arreglo")
+        print("ℹ️  The engine doesn't have D3DMetal installed: the launcher doesn't need the fix")
         return 0
     return 0 if ensure() else 1

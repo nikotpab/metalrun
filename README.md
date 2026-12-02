@@ -41,7 +41,11 @@ brew install bison flex gnutls freetype mingw-w64    # herramientas y headers de
 
 ./metalrun.sh run                                    # lanza GTA V Legacy via Steam con D3DMetal
 ./metalrun.sh run --hud                              # con FPS en pantalla (Metal HUD)
+./metalrun.sh run --perf --restart                   # HUD + registro de FPS en el log del sistema
+./metalrun.sh perf                                   # resume FPS y tirones de esa partida
 ./metalrun.sh tune                                   # ajusta settings.xml de GTA V para Mac (tras abrirlo 1 vez)
+./metalrun.sh tune calidad --pantalla ventana        # otro preset / ventana sin bordes en vez de completa
+./metalrun.sh rockstar                               # arreglo del Rockstar Games Launcher (run lo aplica solo)
 ./metalrun.sh status                                 # resumen: disco, motor, msync, Steam, juego, energia
 ./metalrun.sh shortcut                               # crea ~/Applications/GTA V (metalrun).app
 ./metalrun.sh cache list | clear                     # cache de shaders de D3DMetal
@@ -54,7 +58,8 @@ brew install bison flex gnutls freetype mingw-w64    # herramientas y headers de
 | msync (motor CrossOver) | activado | Sincronizacion entre hilos ~3x mas rapida (ping-pong de eventos: 19.5 -> 6.6 us). `METALRUN_MSYNC=0` lo apaga |
 | Perfil `equilibrado` | tope 60 FPS | Pantalla de 60 Hz y equipo sin ventilador: >60 no se ve y provoca estrangulamiento termico. `--profile rendimiento` quita el tope, `bateria` lo baja a 30 |
 | Overlay de Steam en el juego | desactivado | Fuente comun de caidas y perdida de FPS bajo Wine (`SteamNoOverlayUIDrawing=1`; `--overlay` lo mantiene) |
-| `tune equilibrado` | ventana sin bordes, VSync off, DX11, FXAA, sin MSAA/teselacion, hierba Normal | En macOS la ventana la compone el sistema (sin tearing); el tope lo pone D3DMetal. `tune rendimiento` baja mas efectos |
+| `tune equilibrado` | pantalla completa a resolucion nativa (p. ej. 2560x1664), VSync on, DX11, FXAA, anisotropico x16, sombras suaves, efectos medios | Medido con `run --perf` en un MacBook Air M5: 60 FPS estables, 1% bajo 59. El escritorio de Wine mide en puntos (1470x956): a ese tamano la imagen se ve con dientes de sierra. `tune calidad` sube efectos, `tune rendimiento` usa la resolucion del escritorio |
+| VSync del juego | activado | Sin VSync los fotogramas no van alineados al refresco y hay saltos aunque vaya a 60 FPS |
 
 Las opciones de `run` se heredan del proceso de Steam: si Steam ya esta abierto con otras, `run` pide
 `--restart` (cierre ordenado con `steam.exe -shutdown`; las descargas se retoman solas).
@@ -67,6 +72,9 @@ Las opciones de `run` se heredan del proceso de Steam: si Steam ya esta abierto 
 | El Rockstar Games Launcher no deja iniciar sesion | `metalrun run --offline` (`-scOfflineOnly`: modo historia sin login de Social Club) |
 | Aviso de BattlEye | Solo GTA Online lo exige y no funciona en Wine. Para modo historia, desactiva BattlEye en los ajustes del Rockstar Games Launcher |
 | FPS bajos | Conecta el cargador y quita el modo de bajo consumo (`metalrun status` lo avisa); `metalrun tune rendimiento` |
+| Tirones | La primera partida compila shaders (van a menos). `run` avisa si queda poca memoria libre: cierra navegador, Teams, Outlook. Mide con `run --perf` + `metalrun perf` |
+| Imagen con dientes de sierra / sin pantalla completa | `metalrun tune` (pantalla completa nativa); en el juego, Configuracion > Graficos > Tipo de pantalla |
+| "The Rockstar Games Launcher failed to initialize" | `metalrun rockstar` (run ya lo aplica): el launcher necesita el Direct3D de Wine, no D3DMetal |
 | Expulsar el SSD | `metalrun stop` y luego `metalrun storage unmount` (se niega si Wine sigue usando la imagen) |
 
 ### Por que compilar Wine

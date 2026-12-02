@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 from typing import List, Optional
 
-from metalrun import __version__, cache, doctor, engine, probe, rockstar, run, shortcut, status, steam, storage, tune
+from metalrun import __version__, cache, doctor, engine, perf, probe, rockstar, run, shortcut, status, steam, storage, tune
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -80,6 +80,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--metalfx", action="store_true", help="DLSS -> MetalFX donde se pueda (D3DM_ENABLE_METALFX=1).")
     p_run.add_argument("--restart", action="store_true", help="Reinicia Steam si esta abierto con otras opciones.")
     p_run.add_argument(
+        "--perf", action="store_true", help="HUD + registro de FPS y shaders en el log del sistema (ver: metalrun perf)."
+    )
+    p_run.add_argument(
         "--offline", action="store_true", help="Social Club sin conexion (-scOfflineOnly): modo historia sin login."
     )
     p_run.set_defaults(
@@ -93,8 +96,13 @@ def build_parser() -> argparse.ArgumentParser:
             args.overlay,
             args.restart,
             args.offline,
+            args.perf,
         )
     )
+
+    p_perf = sub.add_parser("perf", help="Resume FPS y tirones de la ultima partida lanzada con run --perf.")
+    p_perf.add_argument("--minutos", type=int, default=15, help="Ventana de log a analizar (por defecto 15).")
+    p_perf.set_defaults(func=lambda args: perf.report(args.minutos))
 
     p_rgl = sub.add_parser(
         "rockstar", help="Arregla el Rockstar Games Launcher con D3DMetal (metalrun run lo aplica solo)."
@@ -115,10 +123,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_clear.set_defaults(func=lambda args: cache.clear(args.exe, args.all))
 
     p_tune = sub.add_parser("tune", help="Ajusta settings.xml de GTA V para Mac (tras abrir el juego una vez).")
-    p_tune.add_argument("preset", nargs="?", choices=list(tune.PRESETS), default=tune.DEFAULT_PRESET)
+    p_tune.add_argument(
+        "preset",
+        nargs="?",
+        choices=list(tune.PRESETS),
+        default=tune.DEFAULT_PRESET,
+        help="; ".join(f"{k}: {v.description}" for k, v in tune.PRESETS.items()),
+    )
+    p_tune.add_argument(
+        "--pantalla",
+        choices=list(tune.PANTALLAS),
+        default=tune.PANTALLA_COMPLETA,
+        help="completa: pantalla completa a resolucion nativa (por defecto); ventana: sin bordes.",
+    )
     p_tune.add_argument("--dry-run", action="store_true", help="Muestra los cambios sin escribir.")
     p_tune.add_argument("--restore", action="store_true", help="Vuelve al settings.xml original.")
-    p_tune.set_defaults(func=lambda args: tune.restore() if args.restore else tune.tune(args.preset, args.dry_run))
+    p_tune.set_defaults(
+        func=lambda args: tune.restore() if args.restore else tune.tune(args.preset, args.pantalla, args.dry_run)
+    )
 
     p_sc = sub.add_parser("shortcut", help="Crea una .app en ~/Applications que abre el juego con metalrun run.")
     p_sc.add_argument("--name", default=shortcut.DEFAULT_NAME, help="Nombre de la app.")

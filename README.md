@@ -85,7 +85,8 @@ Parches de metalrun sobre CrossOver (`metalrun/scripts/patches/`):
 
 | Parche | Problema en macOS |
 |---|---|
-| `kernelbase-steamwebhelper-in-process-gpu` | UI de Steam negra: el proceso GPU de CEF compone en una ventana de otro proceso |
+| `kernelbase-cef-in-process-gpu` | UI de Steam negra y ventana del Rockstar Games Launcher invisible: el proceso GPU de CEF compone en una ventana de otro proceso |
+| `ntdll-querydirectoryobject-boolean-macos` | `GetLogicalDrives` en bucle infinito (pagina Storage de Steam, Rockstar Games Launcher colgado en el logo): el clang de Apple lee el BOOLEAN `restart` con 32 bits y la basura de la pila lo vuelve TRUE |
 | `server-udp-connect-port0-macos` | macOS rechaza `connect()` UDP a puerto 0; Steam no obtiene la IP local y nunca conecta a sus servidores |
 
 

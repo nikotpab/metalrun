@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 from typing import List, Optional
 
-from metalrun import __version__, cache, doctor, engine, probe, run, shortcut, status, steam, storage, tune
+from metalrun import __version__, cache, doctor, engine, probe, rockstar, run, shortcut, status, steam, storage, tune
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -95,6 +95,12 @@ def build_parser() -> argparse.ArgumentParser:
             args.offline,
         )
     )
+
+    p_rgl = sub.add_parser(
+        "rockstar", help="Arregla el Rockstar Games Launcher con D3DMetal (metalrun run lo aplica solo)."
+    )
+    p_rgl.add_argument("--undo", action="store_true", help="Deshace el arreglo.")
+    p_rgl.set_defaults(func=lambda args: rockstar.cmd(args.undo))
 
     sub.add_parser(
         "status", help="Estado de almacenamiento, motor, Steam, juego y energia."

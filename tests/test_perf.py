@@ -30,7 +30,7 @@ class ParseTest(unittest.TestCase):
 
     def test_fps_series(self):
         series = perf.fps_series([(0.0, 0), (1.0, 60), (2.0, 115), (3.0, 10)])
-        self.assertEqual(series, [60.0, 55.0])  # el reinicio del contador se descarta
+        self.assertEqual(series, [60.0, 55.0])  # the counter reset is dropped
 
 
 class SummaryTest(unittest.TestCase):

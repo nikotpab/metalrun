@@ -1,8 +1,8 @@
-"""`metalrun cache`: cache de shaders de D3DMetal.
+"""`metalrun cache`: D3DMetal shader cache.
 
-D3DMetal guarda los shaders traducidos en $(getconf DARWIN_USER_CACHE_DIR)/d3dm/<ejecutable>/.
-El Read Me del Game Porting Toolkit recomienda borrarla si un juego deja de arrancar sin haber
-cambiado nada. La primera partida tras borrarla tendra tirones mientras se recompilan shaders.
+D3DMetal stores translated shaders in $(getconf DARWIN_USER_CACHE_DIR)/d3dm/<executable>/. The
+Game Porting Toolkit Read Me recommends deleting it if a game stops launching without anything
+having changed. The first session after deleting it stutters while shaders are recompiled.
 """
 
 from __future__ import annotations
@@ -37,10 +37,10 @@ def entries(root: Path) -> List[Tuple[str, int]]:
 
 
 def is_exe_running(exe: str, ps_output: str) -> bool:
-    """True si hay un proceso de Wine cuyo ejecutable es `exe` (sin distinguir mayusculas).
+    """True if there is a Wine process whose executable is `exe` (case-insensitive).
 
-    Busca `\\<exe>` seguido de espacio o fin de linea: no corta en " -" porque la ruta del juego
-    puede tener " - " en un nombre de carpeta.
+    Looks for `\\<exe>` followed by a space or the end of the line: it doesn't stop at " -" because
+    the game's path may have " - " in a folder name.
     """
     pat = re.compile(r"(?:^|\\)" + re.escape(exe) + r"(?=\s|$)", re.IGNORECASE)
     return any(pat.search(line.strip()) for line in ps_output.splitlines())
@@ -54,9 +54,9 @@ def list_cmd() -> int:
     root = cache_root()
     items = entries(root) if root else []
     if not items:
-        print("ℹ️  No hay cache de shaders de D3DMetal todavia")
+        print("ℹ️  There is no D3DMetal shader cache yet")
         return 0
-    print(f"Cache de D3DMetal en {root}:")
+    print(f"D3DMetal cache in {root}:")
     for name, size in items:
         print(f"  {name:28s} {_fmt(size)}")
     return 0
@@ -65,20 +65,20 @@ def list_cmd() -> int:
 def clear(exe: Optional[str] = GTA_EXE, everything: bool = False) -> int:
     root = cache_root()
     if root is None or not root.is_dir():
-        print("ℹ️  No hay cache de shaders de D3DMetal")
+        print("ℹ️  There is no D3DMetal shader cache")
         return 0
     targets = [p for p in root.iterdir() if p.is_dir()] if everything else [root / exe]
     ps = subprocess.run(["ps", "-axo", "command"], capture_output=True, text=True).stdout
     cleared = 0
     for t in targets:
         if not t.exists():
-            print(f"ℹ️  No hay cache para {t.name}")
+            print(f"ℹ️  There is no cache for {t.name}")
             continue
         if is_exe_running(t.name, ps):
-            print(f"❌ {t.name} esta corriendo: cierralo antes de borrar su cache")
+            print(f"❌ {t.name} is running: close it before deleting its cache")
             return 1
         size = dir_size(t)
         shutil.rmtree(t)
         cleared += 1
-        print(f"✅ Borrada la cache de {t.name} ({_fmt(size)}). La proxima partida recompilara shaders.")
+        print(f"✅ Deleted the cache of {t.name} ({_fmt(size)}). The next session will recompile shaders.")
     return 0

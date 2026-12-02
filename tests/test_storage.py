@@ -17,13 +17,13 @@ class PureTest(unittest.TestCase):
         self.assertFalse(storage.needs_image("hfs"))
 
     def test_create_cmd_is_apfs_sparsebundle(self):
-        cmd = storage.create_cmd(Path("/Volumes/ssd con espacio/metalrun.sparsebundle"), 250)
+        cmd = storage.create_cmd(Path("/Volumes/my ssd/metalrun.sparsebundle"), 250)
         self.assertEqual(cmd[:2], ["hdiutil", "create"])
         self.assertIn("SPARSEBUNDLE", cmd)
         self.assertEqual(cmd[cmd.index("-fs") + 1], "APFS")
         self.assertEqual(cmd[cmd.index("-size") + 1], "250g")
-        # La ruta con espacios va como un solo argumento.
-        self.assertEqual(cmd[-1], "/Volumes/ssd con espacio/metalrun.sparsebundle")
+        # The path with spaces goes as a single argument.
+        self.assertEqual(cmd[-1], "/Volumes/my ssd/metalrun.sparsebundle")
 
     def test_detach_cmd_force(self):
         self.assertNotIn("-force", storage.detach_cmd(Path("/Volumes/metalrun")))

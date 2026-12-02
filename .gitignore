@@ -3,12 +3,22 @@ __pycache__/
 *.pyc
 .venv/
 
-# Nunca versionar binarios de Apple ni imagenes de disco
+# Never commit third-party binaries, game files or disk images: metalrun ships source only.
 *.dmg
 *.sparsebundle/
 *.sparseimage
+*.exe
+*.dll
+*.dylib
+*.so
+*.app/
+*.framework/
+*.rpf
+*.dmp
+drive_c/
+steamapps/
 
-# Logs y estado local
+# Logs and local state
 logs/
 *.log
 .metalrun/

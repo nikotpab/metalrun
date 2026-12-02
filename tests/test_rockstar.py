@@ -57,7 +57,7 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(rockstar.missing_registry(""), rockstar.REGISTRY)
 
     def test_global_override_keeps_game_on_d3dmetal(self):
-        # Sin d3d11=builtin global, la DLL nativa de system32 la cargaria tambien GTA5.exe.
+        # Without a global d3d11=builtin, GTA5.exe would also load the native DLL from system32.
         reg = USER_REG_OK.replace('"d3d11"="builtin"\n', "")
         self.assertEqual(rockstar.missing_registry(reg), [(rockstar.GLOBAL_KEY, "d3d11", "builtin")])
 

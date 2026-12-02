@@ -66,10 +66,10 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual(run.resolve_fps(run.DEFAULT_PROFILE, None), 60)
 
     def test_explicit_fps_overrides_profile(self):
-        self.assertEqual(run.resolve_fps("bateria", 45), 45)
+        self.assertEqual(run.resolve_fps("battery", 45), 45)
 
     def test_performance_has_no_cap(self):
-        self.assertIsNone(run.resolve_fps("rendimiento", None))
+        self.assertIsNone(run.resolve_fps("performance", None))
 
     def test_unknown_profile(self):
         with self.assertRaises(ValueError):
@@ -96,7 +96,7 @@ class SessionDiffTest(unittest.TestCase):
         diffs = run.env_differences(dict(env, METALRUN_RETINA="0"), dict(env, METALRUN_RETINA="1"))
         self.assertEqual(len(diffs), 1)
         self.assertIn("METALRUN_RETINA", diffs[0])
-        # Una sesion de Steam anterior a esta opcion no la tiene: tambien hay que reiniciar.
+        # A Steam session from before this option doesn't have it: it must restart too.
         self.assertEqual(len(run.env_differences(env, dict(env, METALRUN_RETINA="1"))), 1)
 
     def test_leftover_crash_reporters(self):
@@ -125,12 +125,12 @@ class ManifestTest(unittest.TestCase):
         self.assertFalse(run.is_fully_installed(ACF_INSTALLED.replace('"4"', '"1026"')))
         # 6 = Fully Installed (4) + Update Required (2): necesita actualizar.
         self.assertFalse(run.is_fully_installed(ACF_INSTALLED.replace('"4"', '"6"')))
-        self.assertFalse(run.is_fully_installed("sin flags"))
+        self.assertFalse(run.is_fully_installed("no flags"))
 
 
 class DefaultEnvTest(unittest.TestCase):
     def test_default_env_matches_default_run(self):
-        # Steam abierto con default_env() no debe exigir reinicio para un run por defecto.
+        # Steam opened with default_env() must not require a restart for a default run.
         desired = run.game_env(run.resolve_fps(run.DEFAULT_PROFILE, None))
         self.assertEqual(run.default_env(), desired)
         session = dict(run.default_env(), WINEMSYNC="1")

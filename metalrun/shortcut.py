@@ -1,7 +1,7 @@
-"""`metalrun shortcut`: crea una .app (Dock/Spotlight/Launchpad) que ejecuta `metalrun run`.
+"""`metalrun shortcut`: creates an .app (Dock/Spotlight/Launchpad) that runs `metalrun run`.
 
-La app es un AppletScript compilado con osacompile: corre metalrun y, si falla, muestra el
-mensaje de error en un dialogo en vez de fallar en silencio.
+The app is an AppleScript applet compiled with osacompile: it runs metalrun and, if that fails,
+shows the error message in a dialog instead of failing silently.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import List
 
 ENTRY = Path(__file__).resolve().parent.parent / "metalrun.sh"
-DEFAULT_NAME = "GTA V (metalrun)"
+DEFAULT_NAME = "metalrun"
 
 
 def applescript_string(text: str) -> str:
@@ -32,10 +32,10 @@ def build_script(entry: Path, run_args: List[str]) -> str:
 
 def create(name: str = DEFAULT_NAME, run_args: List[str] = (), dest: Path = Path.home() / "Applications") -> int:
     if not ENTRY.exists():
-        print(f"❌ No se encontro {ENTRY}")
+        print(f"❌ {ENTRY} was not found")
         return 1
     if "/" in name:
-        print("❌ El nombre no puede contener '/'")
+        print("❌ The name can't contain '/'")
         return 1
     dest.mkdir(parents=True, exist_ok=True)
     app = dest / f"{name}.app"
@@ -45,8 +45,8 @@ def create(name: str = DEFAULT_NAME, run_args: List[str] = (), dest: Path = Path
         text=True,
     )
     if res.returncode != 0:
-        print(f"❌ osacompile fallo: {res.stderr.strip()}")
+        print(f"❌ osacompile failed: {res.stderr.strip()}")
         return 1
-    print(f"✅ Creado {app}")
-    print("   Arrastralo al Dock o abrelo desde Spotlight. Si algo falla, muestra el error en un dialogo.")
+    print(f"✅ Created {app}")
+    print("   Drag it to the Dock or open it from Spotlight. If something fails, it shows the error in a dialog.")
     return 0

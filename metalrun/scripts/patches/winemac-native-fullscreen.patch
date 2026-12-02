@@ -1,3 +1,14 @@
+metalrun patch for Wine (CrossOver 26.3.0 sources).
+
+Adds the per-app Mac driver option NativeFullscreen. A borderless window that covers a display
+(how D3DMetal and DXGI show "fullscreen") enters macOS native fullscreen in its own Space: trackpad
+gestures, Cmd+Tab and other displays keep working, the menu bar and Dock stay hidden and the hidden
+game cursor stays away from hot corners. When the Space is smaller than the display (below the
+notch), the app keeps the frame it asked for and the window shows it scaled, with the mouse
+converted between both frames.
+
+SPDX-License-Identifier: LGPL-2.1-or-later (the license of the Wine code it modifies)
+
 --- a/dlls/winemac.drv/macdrv_main.c
 +++ b/dlls/winemac.drv/macdrv_main.c
 @@ -44,6 +44,7 @@
@@ -13,8 +24,8 @@
      if (!get_config_key(hkey, appkey, "CaptureDisplaysForFullscreen", buffer, sizeof(buffer)))
          capture_displays_for_fullscreen = IS_OPTION_TRUE(buffer[0]);
 +
-+    /* metalrun: las ventanas sin bordes que cubren una pantalla entran en la pantalla completa
-+       nativa de macOS (cocoa_window.m). */
++    /* metalrun: borderless windows that cover a display enter macOS native fullscreen
++       (cocoa_window.m). */
 +    if (!get_config_key(hkey, appkey, "NativeFullscreen", buffer, sizeof(buffer)))
 +        native_fullscreen = IS_OPTION_TRUE(buffer[0]);
  
@@ -36,10 +47,10 @@
      BOOL exitingFullScreen;
      NSRect nonFullscreenFrame;
      NSTimeInterval enteredFullScreenTime;
-+    BOOL autoFullScreen;            /* metalrun: en pantalla completa nativa por cubrir una pantalla */
++    BOOL autoFullScreen;            /* metalrun: in native fullscreen because it covers a display */
 +    BOOL autoFullScreenPending;
-+    BOOL autoFullScreenSuppressed;  /* el usuario salio de esa pantalla completa: no volver a entrar solo */
-+    NSRect autoFullScreenWineRect;  /* marco que conserva la app mientras el Space la muestra escalada */
++    BOOL autoFullScreenSuppressed;  /* the user left that fullscreen: don't re-enter on our own */
++    NSRect autoFullScreenWineRect;  /* frame the app keeps while the Space shows it scaled */
  
      int draggingPhase;
      NSPoint dragStartPosition;
@@ -64,7 +75,7 @@
      BOOL _cachedHasGLDescendant;
      BOOL _cachedHasGLDescendantValid;
 +
-+    NSRect wineViewFrame;   /* metalrun: marco que pidio Wine, antes de escalarlo */
++    NSRect wineViewFrame;   /* metalrun: frame Wine asked for, before scaling it */
 +    BOOL hasWineViewFrame;
  
      NSMutableAttributedString* markedText;
@@ -85,7 +96,7 @@
          }
      }
  
-+    /* metalrun: marco que pidio Wine para la vista, antes de escalarlo (ver
++    /* metalrun: frame Wine asked for the view, before scaling it (see
 +       -[WineWindow autoFullScreenScaled]). */
 +    - (NSRect) wine_viewFrame
 +    {
@@ -119,7 +130,7 @@
          [self addSubview:view positioned:NSWindowBelow relativeTo:nil];
          _metalView = view;
 +
-+        /* metalrun: ver -[WineWindow autoFullScreenScaled]. */
++        /* metalrun: see -[WineWindow autoFullScreenScaled]. */
 +        if (native_fullscreen && [self.window isKindOfClass:[WineWindow class]])
 +            [(WineWindow*)self.window layoutAutoFullScreenViews];
  
@@ -131,11 +142,10 @@
              [self setMovable:[self allowsMovingWithMaximized:maximized]];
 +    }
 +
-+    /* metalrun (NativeFullscreen): una ventana sin bordes que cubre una pantalla entera (asi
-+       muestran la "pantalla completa" D3DMetal y DXGI) entra en la pantalla completa nativa de
-+       macOS, en su propio Space, en vez de flotar sobre la barra de menu o capturar las
-+       pantallas. Las demas pantallas siguen funcionando y los gestos del trackpad cambian de
-+       Space como con cualquier app de Mac. */
++    /* metalrun (NativeFullscreen): a borderless window that covers a whole display (that's how
++       D3DMetal and DXGI show "fullscreen") enters macOS native fullscreen, in its own Space,
++       instead of floating over the menu bar or capturing the displays. The other displays keep
++       working and trackpad gestures switch Spaces like with any Mac app. */
 +    - (BOOL) autoFullScreenEligible:(NSWindowCollectionBehavior)behavior
 +    {
 +        NSUInteger style = [self styleMask];
@@ -160,7 +170,7 @@
 +        if (autoFullScreen || !([self styleMask] & NSWindowStyleMaskFullScreen) || exitingFullScreen)
 +            return;
 +        [super toggleFullScreen:nil];
-+        /* Cocoa ignora la peticion mientras termina una transicion: se reintenta en un momento. */
++        /* Cocoa ignores the request while a transition finishes: retry in a moment. */
 +        if (!exitingFullScreen && attempt < 10)
 +            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 200 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
 +                [self exitFullScreenAttempt:attempt + 1];
@@ -180,8 +190,8 @@
 +            ![self isVisible] || [self isMiniaturized] || self.disabled || ![NSApp isActive])
 +            return;
 +
-+        /* Fuera del evento o del cambio de marco en curso: entrar en pantalla completa inicia una
-+           animacion y Cocoa puede estar ajustando todavia la ventana. */
++        /* Outside the current event or frame change: entering fullscreen starts an animation and
++           Cocoa may still be adjusting the window. */
 +        autoFullScreenPending = TRUE;
 +        dispatch_async(dispatch_get_main_queue(), ^{
 +            autoFullScreenPending = FALSE;
@@ -203,17 +213,18 @@
 +        });
 +    }
 +
-+    /* metalrun: macOS puede dar al Space un marco mas chico que la pantalla (debajo de la camara
-+       en los Mac con notch). La app pidio la pantalla entera y, si se le informa el marco del
-+       Space, la vuelve a pedir tras cada cambio de tamano: un bucle sin fin en el que la imagen
-+       se estira y se corta. Por eso la app conserva el marco que pidio (autoFullScreenWineRect),
-+       sus vistas se escalan al Space y el raton se convierte entre los dos marcos. */
++    /* metalrun: macOS may give the Space a frame smaller than the display (below the camera on
++       Macs with a notch). The app asked for the whole display and, if told the Space's frame,
++       asks for the whole display again after every resize: an endless loop in which the image
++       stretches and gets cut off. So the app keeps the frame it asked for
++       (autoFullScreenWineRect), its views are scaled to the Space and the mouse is converted
++       between both frames. */
 +    - (BOOL) autoFullScreenScaled
 +    {
 +        return autoFullScreen && ([self styleMask] & NSWindowStyleMaskFullScreen) && !NSIsEmptyRect(autoFullScreenWineRect);
 +    }
 +
-+    /* Marcos de la app y del Space en coordenadas de pantalla con el origen arriba (como CGEvent). */
++    /* App and Space frames in screen coordinates with a top-left origin (like CGEvent). */
 +    - (BOOL) getAutoFullScreenAppRect:(CGRect*)appRect spaceRect:(CGRect*)spaceRect
 +    {
 +        WineApplicationController* controller = [WineApplicationController sharedController];
@@ -248,8 +259,8 @@
 +                           space.origin.y + (point.y - app.origin.y) * space.size.height / app.size.height);
 +    }
 +
-+    /* Marco en pantalla de una vista hija de la vista de contenido, que Wine ubica en el marco
-+       de la app. */
++    /* On-screen frame of a child view of the content view, which Wine places in the app's
++       frame. */
 +    - (NSRect) displayFrameForWineViewFrame:(NSRect)frame
 +    {
 +        NSSize size = [[self contentView] bounds].size;
@@ -264,7 +275,7 @@
 +
 +    - (void) layoutAutoFullScreenViews
 +    {
-+        /* Escalada, la imagen de D3DMetal conserva su proporcion (franjas negras si no coincide). */
++        /* When scaled, D3DMetal's image keeps its aspect ratio (black bars if it doesn't match). */
 +        NSString* gravity = [self autoFullScreenScaled] ? kCAGravityResizeAspect : kCAGravityResize;
 +        BOOL changed = FALSE;
 +
@@ -303,7 +314,7 @@
          {
              behavior |= NSWindowCollectionBehaviorFullScreenPrimary;
              behavior &= ~NSWindowCollectionBehaviorFullScreenAuxiliary;
-+            /* La app la volvio una ventana normal (p. ej. modo ventana): salir del Space. */
++            /* The app turned it into a normal window (e.g. windowed mode): leave the Space. */
 +            if (autoFullScreen && (style & NSWindowStyleMaskFullScreen) && ![self autoFullScreenEligible:behavior])
 +                [self exitAutoFullScreen];
          }
@@ -364,15 +375,15 @@
 +
 +            if (NSContainsRect(contentRect, spaceRect) || screen_covered_by_rect(contentRect, [NSScreen screens]))
 +            {
-+                /* Sigue en pantalla completa: la app conserva el marco que pidio y el Space la
-+                   muestra escalada (ver autoFullScreenScaled). */
++                /* Still fullscreen: the app keeps the frame it asked for and the Space shows it
++                   scaled (see autoFullScreenScaled). */
 +                autoFullScreenWineRect = contentRect;
 +                [self layoutAutoFullScreenViews];
 +                return;
 +            }
 +
-+            /* La app ya no cubre la pantalla (p. ej. paso a modo ventana): salir del Space y luego
-+               tomar el marco pedido. */
++            /* The app no longer covers the display (e.g. it switched to windowed mode): leave the
++               Space and then take the requested frame. */
 +            nonFullscreenFrame = [[self class] frameRectForContentRect:contentRect
 +                                                             styleMask:[self styleMask] & ~NSWindowStyleMaskFullScreen];
 +            [self exitAutoFullScreen];
@@ -397,7 +408,7 @@
              [self setContentMaxSize:contentRect.size];
          }
  
-+        /* metalrun: en la pantalla completa escalada la app conserva su marco (ver
++        /* metalrun: in scaled fullscreen the app keeps its frame (see
 +           autoFullScreenScaled). */
 +        if (native_fullscreen)
 +            [self layoutAutoFullScreenViews];
@@ -413,8 +424,8 @@
          exitingFullScreen = TRUE;
 +        if (autoFullScreen)
 +        {
-+            /* El usuario salio de la pantalla completa (menu Ventana, atajo de teclado): no volver a
-+               entrar hasta que la ventana deje de cubrir la pantalla. */
++            /* The user left fullscreen (Window menu, keyboard shortcut): don't re-enter until the
++               window stops covering the display. */
 +            autoFullScreen = FALSE;
 +            autoFullScreenSuppressed = TRUE;
 +        }
@@ -426,8 +437,8 @@
 +    {
 +        if (!autoFullScreen)
 +            return proposedOptions;
-+        /* Un juego: el cursor oculto llega a los bordes, asi que la barra de menu y el Dock se
-+           mantienen ocultos en vez de aparecer ahi. */
++        /* A game: the hidden cursor reaches the edges, so the menu bar and the Dock stay hidden
++           instead of showing up there. */
 +        return (proposedOptions & ~(NSApplicationPresentationAutoHideDock | NSApplicationPresentationAutoHideMenuBar)) |
 +               NSApplicationPresentationHideDock | NSApplicationPresentationHideMenuBar;
      }
@@ -447,7 +458,7 @@
          NSRect oldFrame = [view frame];
 +        WineWindow* window = (WineWindow*)[view window];
 +
-+        /* metalrun: en la pantalla completa escalada la vista se ajusta al Space (ver
++        /* metalrun: in scaled fullscreen the view is fitted to the Space (see
 +           -[WineWindow autoFullScreenScaled]). */
 +        [view wine_rememberViewFrame:newFrame];
 +        if ([window isKindOfClass:[WineWindow class]] && [view superview] == [window contentView])
@@ -460,7 +471,7 @@
              [newWindow updateForGLSubviews];
          }
 +
-+        /* metalrun: ver -[WineWindow autoFullScreenScaled]. */
++        /* metalrun: see -[WineWindow autoFullScreenScaled]. */
 +        if (native_fullscreen && [newWindow isKindOfClass:[WineWindow class]])
 +            [newWindow layoutAutoFullScreenViews];
      });
@@ -481,10 +492,10 @@
  
      - (BOOL) startClippingCursor:(CGRect)rect
      {
-+        /* metalrun (NativeFullscreen): un juego que oculta el cursor y lo encierra en su ventana
-+           (camara con el raton) lo deja pegado a los bordes de la pantalla. Se mantiene a 2 puntos
-+           de ellos para que no active las esquinas activas ni muestre el Dock; el juego igual solo
-+           recibe movimiento relativo ahi, porque el cursor ya esta en el limite del recorte. */
++        /* metalrun (NativeFullscreen): a game that hides the cursor and clips it to its window
++           (mouse-look camera) leaves it stuck to the display edges. It is kept 2 points away from
++           them so it doesn't trigger hot corners or reveal the Dock; the game only gets relative
++           motion there anyway, because the cursor is already at the edge of the clip. */
 +        if (native_fullscreen && clientWantsCursorHidden && rect.size.width > 64 && rect.size.height > 64)
 +            rect = CGRectInset(rect, 2, 2);
 +
@@ -497,8 +508,8 @@
          macdrv_release_event(event);
 +    }
 +
-+    /* metalrun: ventana en pantalla completa nativa escalada en el Space activo y conversion de
-+       coordenadas de pantalla (origen arriba) a las de la app y al reves (ver
++    /* metalrun: window in scaled native fullscreen on the active Space, and conversion from screen
++       coordinates (top-left origin) to the app's and back (see
 +       -[WineWindow autoFullScreenScaled]). */
 +    - (WineWindow*) autoFullScreenScaledWindow
 +    {
@@ -582,7 +593,7 @@
          [self updateFullscreenWindows];
          [self adjustWindowLevels:YES];
 +
-+        /* metalrun: pantalla completa nativa pendiente porque la app no estaba activa. */
++        /* metalrun: native fullscreen pending because the app wasn't active. */
 +        for (NSWindow* window in [NSApp windows])
 +        {
 +            if ([window isKindOfClass:[WineWindow class]])

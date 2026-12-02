@@ -32,7 +32,7 @@ class ProbeTest(unittest.TestCase):
         )
         self.assertEqual(probe.detect_backend(dyld), probe.BACKEND_D3DMETAL)
         self.assertEqual(probe.detect_backend("dyld[1]: /x/wine/x86_64-unix/wined3d.so\n"), probe.BACKEND_WINED3D)
-        self.assertEqual(probe.detect_backend(""), "desconocido")
+        self.assertEqual(probe.detect_backend(""), "unknown")
 
     def test_ok_requires_exit_zero_and_result(self):
         self.assertTrue(ProbeResult(0, probe.parse_output(OK_OUTPUT)).ok)

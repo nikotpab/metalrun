@@ -1,13 +1,13 @@
-"""Modo Retina de Wine: Windows ve los pixeles reales de la pantalla.
+"""Wine Retina mode: Windows sees the real pixels of the display.
 
-Sin el, Wine trabaja en puntos: en un MacBook Air de 13" el escritorio de Windows mide 1280x832 y
-GTA V, aunque settings.xml pida 2560x1600, entrega cuadros de 1280x832 (su ventana mide eso). macOS
-duplica cada pixel para llenar los 2560x1664 de la pantalla: imagen pixelada, con dientes de sierra.
-Con RetinaMode el escritorio mide 2560x1664 y el juego dibuja a la resolucion real.
+Without it Wine works in points: on a 13" MacBook Air the Windows desktop measures 1280x832 and GTA
+V, even if settings.xml asks for 2560x1600, delivers 1280x832 frames (the size of its window).
+macOS doubles every pixel to fill the 2560x1664 panel: a pixelated image with jagged edges. With
+RetinaMode the desktop measures 2560x1664 and the game renders at the real resolution.
 
-Wine lo exige igual en todos los procesos del prefijo (DPI y tamano de monitores consistentes), asi
-que tambien sube el DPI a 192: Steam y los launchers se ven del mismo tamano que antes, pero
-nitidos. Hay que reiniciar Steam para que lo tomen todos los procesos.
+Wine requires it to be the same in every process of the prefix (consistent DPI and monitor sizes),
+so it also raises the DPI to 192: Steam and the launchers keep the same size as before, but sharp.
+Steam has to restart for every process to pick it up.
 """
 
 from __future__ import annotations
@@ -17,8 +17,8 @@ from typing import List, Optional
 
 from metalrun import config, registry, steam
 
-# Se recuerda en la configuracion de metalrun y `run` la pasa a Steam en esta variable: si cambia,
-# hay que reiniciar Steam (todos los procesos del prefijo deben coincidir).
+# Remembered in metalrun's configuration; `run` passes it to Steam in this variable so a change
+# forces a Steam restart (every process of the prefix must agree).
 CONFIG_KEY = "retina"
 ENV_KEY = "METALRUN_RETINA"
 
@@ -36,7 +36,7 @@ def entries(on: bool) -> List[registry.Entry]:
 
 
 def configured(reg_text: str) -> Optional[bool]:
-    """Si el prefijo tiene el modo Retina activado en user.reg; None si no hay valor."""
+    """Whether the prefix has Retina mode enabled in user.reg; None if there is no value."""
     value = registry.parse_section(reg_text, MAC_DRIVER_KEY).get("retinamode")
     if value is None:
         return None
@@ -44,7 +44,7 @@ def configured(reg_text: str) -> Optional[bool]:
 
 
 def chosen() -> bool:
-    """Si el usuario eligio el modo Retina (con `metalrun tune`)."""
+    """Whether the user chose Retina mode (with `metalrun tune`)."""
     return bool(config.load().get(CONFIG_KEY, False))
 
 
@@ -53,8 +53,8 @@ def session_value() -> str:
 
 
 def ensure(on: bool, prefix: Optional[Path] = None) -> Optional[bool]:
-    """Fija el modo Retina. True si cambio algo en el registro, False si ya estaba, None si no se
-    pudo escribir."""
+    """Sets Retina mode. True if the registry changed, False if it was already set, None if it
+    could not be written."""
     prefix = prefix or steam.prefix()
     if prefix is None:
         return None

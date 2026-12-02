@@ -16,25 +16,25 @@ class EvaluateVolumeTest(unittest.TestCase):
 
     def test_apfs_with_space_is_ok(self):
         s = self.statuses(doctor.evaluate_volume("ssd", "apfs", "USB", 500 * GIB))
-        self.assertEqual(s, {"espacio": OK, "formato": OK, "conexion": OK})
+        self.assertEqual(s, {"space": OK, "format": OK, "connection": OK})
 
     def test_exfat_warns_and_suggests_sparsebundle(self):
         checks = doctor.evaluate_volume("ssd", "exfat", "USB", 700 * GIB)
-        fmt = next(c for c in checks if c.name.endswith("formato"))
+        fmt = next(c for c in checks if c.name.endswith("format"))
         self.assertEqual(fmt.status, WARN)
         self.assertIn("sparsebundle", fmt.hint)
 
     def test_not_enough_space_fails(self):
         s = self.statuses(doctor.evaluate_volume("ssd", "apfs", "USB", 100 * GIB))
-        self.assertEqual(s["espacio"], FAIL)
+        self.assertEqual(s["space"], FAIL)
 
     def test_exact_needed_space_is_ok(self):
         s = self.statuses(doctor.evaluate_volume("ssd", "apfs", "USB", doctor.NEEDED_BYTES))
-        self.assertEqual(s["espacio"], OK)
+        self.assertEqual(s["space"], OK)
 
     def test_unknown_fs_warns(self):
         s = self.statuses(doctor.evaluate_volume("ssd", "", "", 500 * GIB))
-        self.assertEqual(s["formato"], WARN)
+        self.assertEqual(s["format"], WARN)
 
 
 class FindGptkTest(unittest.TestCase):

@@ -1,4 +1,4 @@
-"""Utilidades para ejecutar Wine en un prefijo de metalrun."""
+"""Helpers to run Wine in a metalrun prefix."""
 
 from __future__ import annotations
 
@@ -11,39 +11,39 @@ from typing import Dict, List, Optional
 from metalrun import engine
 
 PREFIXES_DIR = "prefixes"
-# Sin Mono ni Gecko: evita ventanas de instalacion al crear prefijos.
+# No Mono or Gecko: avoids installer windows when creating prefixes.
 DEFAULT_DLL_OVERRIDES = "mscoree,mshtml=d"
-# METALRUN_MSYNC=0 desactiva msync (sincronizacion por mach ports del Wine de CrossOver).
+# METALRUN_MSYNC=0 disables msync (mach-port synchronization in CrossOver's Wine).
 MSYNC_OPT_OUT_ENV = "METALRUN_MSYNC"
 
 
 def prefix_path(root: Path, name: str) -> Path:
-    """Prefijo `name` del motor activo.
+    """Prefix `name` of the active engine.
 
-    Cada motor usa sus propios prefijos: un Wine nuevo actualiza (sin vuelta atras) un prefijo
-    creado por uno viejo. Los del GPTK conservan el nombre sin sufijo por compatibilidad.
+    Each engine uses its own prefixes: a newer Wine upgrades (irreversibly) a prefix created by an
+    older one. The GPTK ones keep the name without a suffix for compatibility.
     """
     kind = engine.current().kind
     suffix = "" if kind == engine.KIND_GPTK else f"-{kind}"
     return root / PREFIXES_DIR / f"{name}{suffix}"
 
 
-# --- Procesos de Wine en ejecucion ----------------------------------------------
+# --- Running Wine processes ------------------------------------------------------
 
 
 def _ps_with_env() -> str:
-    """`ps` con entorno: en macOS solo se ve el de procesos propios (wineserver incluido)."""
+    """`ps` with environment: on macOS only our own processes show it (wineserver included)."""
     res = subprocess.run(["ps", "-axwwE", "-o", "pid=,command="], capture_output=True, text=True)
     return res.stdout if res.returncode == 0 else ""
 
 
 def _prefix_token(prefix: Path) -> "re.Pattern[str]":
-    # WINEPREFIX=<ruta> seguido de espacio o fin: no confundir .../steam con .../steam-crossover.
+    # WINEPREFIX=<path> followed by a space or the end: don't confuse .../steam with .../steam-crossover.
     return re.compile(r"(?:^|\s)WINEPREFIX=" + re.escape(str(prefix)) + r"(?=\s|$)")
 
 
 def parse_server_msync(ps_output: str, prefix: Path) -> Optional[bool]:
-    """Modo msync del wineserver de `prefix` segun la salida de `ps -E`; None si no corre."""
+    """msync mode of `prefix`'s wineserver from the output of `ps -E`; None if it isn't running."""
     token = _prefix_token(prefix)
     for line in ps_output.splitlines():
         if "bin/wineserver" not in line or not token.search(line):
@@ -54,7 +54,7 @@ def parse_server_msync(ps_output: str, prefix: Path) -> Optional[bool]:
 
 
 def parse_servers_under(ps_output: str, root: Path) -> List[str]:
-    """Prefijos (bajo `root`) que tienen un wineserver corriendo."""
+    """Prefixes (under `root`) that have a wineserver running."""
     pat = re.compile(r"(?:^|\s)WINEPREFIX=(" + re.escape(str(root).rstrip("/")) + r"/[^\s]*)")
     found = []
     for line in ps_output.splitlines():
@@ -75,11 +75,11 @@ def servers_under(root: Path) -> List[str]:
 
 
 def msync_enabled(prefix: Path) -> bool:
-    """Si los procesos de `prefix` deben usar msync.
+    """Whether the processes of `prefix` must use msync.
 
-    Todos los procesos de un prefijo tienen que coincidir con su wineserver: si se mezclan, Wine
-    aborta ("Server is running with WINEMSYNC but this process is not"). Si ya hay un wineserver,
-    manda su modo; si no, se usa msync cuando el motor lo soporta (salvo METALRUN_MSYNC=0).
+    Every process of a prefix must match its wineserver: if they are mixed, Wine aborts ("Server is
+    running with WINEMSYNC but this process is not"). If a wineserver is already running, its mode
+    wins; otherwise msync is used when the engine supports it (unless METALRUN_MSYNC=0).
     """
     running = server_msync(prefix)
     if running is not None:
@@ -108,7 +108,7 @@ def wineserver_kill(prefix: Path) -> None:
 
 
 def wineserver_wait(prefix: Path, timeout: int = 300) -> bool:
-    """Espera a que terminen todos los procesos de Wine del prefijo. False si vence el plazo."""
+    """Waits for every Wine process of the prefix to exit. False on timeout."""
     try:
         subprocess.run(
             [str(engine.current().wineserver), "-w"], env=wine_env(prefix), capture_output=True, timeout=timeout
@@ -119,7 +119,7 @@ def wineserver_wait(prefix: Path, timeout: int = 300) -> bool:
 
 
 def ensure_prefix(prefix: Path, timeout: int = 300) -> None:
-    """Crea el prefijo si no existe (wineboot --init)."""
+    """Creates the prefix if it doesn't exist (wineboot --init)."""
     if (prefix / "system.reg").exists():
         return
     prefix.mkdir(parents=True, exist_ok=True)
@@ -129,11 +129,11 @@ def ensure_prefix(prefix: Path, timeout: int = 300) -> None:
         capture_output=True,
         timeout=timeout,
     )
-    # Esperar (no matar) para que el wineserver guarde el registro al salir.
+    # Wait (not kill) so the wineserver saves the registry when it exits.
     if not wineserver_wait(prefix, timeout=60):
         wineserver_kill(prefix)
     if res.returncode != 0 or not (prefix / "system.reg").exists():
-        raise RuntimeError(f"wineboot fallo (codigo {res.returncode})")
+        raise RuntimeError(f"wineboot failed (code {res.returncode})")
 
 
 def run(

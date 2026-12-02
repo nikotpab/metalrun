@@ -1,152 +1,326 @@
 # metalrun
 
-Herramienta **gratuita y de codigo abierto** para jugar **Grand Theft Auto V** (version de Steam, copia legitima)
-en Macs con Apple Silicon, orquestando Wine + D3DMetal (Game Porting Toolkit de Apple) + Steam para Windows.
+[![Tests](https://github.com/nikotpab/metalrun/actions/workflows/tests.yml/badge.svg)](https://github.com/nikotpab/metalrun/actions/workflows/tests.yml)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
+![Platform: macOS on Apple Silicon](https://img.shields.io/badge/platform-macOS%20%7C%20Apple%20Silicon-lightgrey)
 
-> **Solo modo historia.** GTA Online usa el anti-trampas BattlEye, que bloquea Wine/Proton.
-> metalrun no lo soporta y **no intentara evadirlo**: hacerlo puede costarte un ban de tu cuenta.
+**metalrun** is a free, open-source command-line tool that lets you play **Grand Theft Auto V
+Legacy** (Steam) in **Story Mode** on Apple Silicon Macs. It builds and drives a Wine engine
+(compiled from the open-source CrossOver sources) together with **D3DMetal**, the DirectX-to-Metal
+translation layer from Apple's Game Porting Toolkit, and the official Steam client for Windows.
 
-## Requisitos
+> [!IMPORTANT]
+> **Unofficial project.** metalrun is not affiliated with, endorsed by or sponsored by Rockstar
+> Games, Take-Two Interactive, Valve, Apple or CodeWeavers.
+>
+> - **Story Mode only.** GTA Online requires the BattlEye anti-cheat, which does not run under
+>   Wine. metalrun does not support GTA Online and will **never** try to bypass, disable or
+>   interfere with any anti-cheat or DRM.
+> - **Nothing is redistributed.** You need your own legitimately purchased copy of the game on
+>   Steam, and your own download of the Game Porting Toolkit from Apple. The repository contains
+>   only source code: no game files, no Rockstar assets and no Apple or Valve binaries.
+> - The game files are never modified. metalrun only edits your graphics preferences
+>   (`settings.xml`) and the Wine configuration on your Mac.
 
-- Mac con Apple Silicon (M1 o posterior). Se recomiendan 16 GB de RAM.
-- Version de macOS compatible con el Game Porting Toolkit que descargues (ver notas de Apple).
-- Rosetta 2 y Xcode Command Line Tools.
-- Game Porting Toolkit (`.dmg`), descargado por ti con tu Apple ID desde
-  <https://developer.apple.com/download/all/>. metalrun **no** lo incluye ni lo redistribuye.
-- Copia de GTA V comprada en Steam.
-- ~130 GB libres (interno o disco externo rapido).
+## Contents
 
-`metalrun doctor` revisa todo esto por ti.
+- [What you get](#what-you-get)
+- [Tested hardware](#tested-hardware)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Everyday use](#everyday-use)
+- [Command reference](#command-reference)
+- [How it works](#how-it-works)
+- [Performance and image quality](#performance-and-image-quality)
+- [Troubleshooting](#troubleshooting)
+- [FAQ](#faq)
+- [Development](#development)
+- [Legal](#legal)
+- [License](#license)
 
-## Uso
+## What you get
 
-```sh
-./metalrun.sh doctor              # verifica requisitos; detecta discos externos
-./metalrun.sh doctor --disk RUTA  # verifica un disco/carpeta concreto
+- **One CLI for the whole setup:** requirement checks, storage on an external SSD, building the
+  engine, installing Steam, launching the game, tuning its settings and measuring performance.
+- **Real macOS fullscreen:** the game gets its own Space like any Mac app. Trackpad gestures,
+  Cmd+Tab and your other displays keep working, the menu bar and Dock stay hidden and the macOS
+  cursor never shows on top of the game. On MacBooks with a notch the game sits below the camera,
+  scaled without distortion.
+- **Sharp image:** Wine's Retina mode renders the game at the panel's real resolution instead of
+  doubling every pixel. GTA's own frame scaling keeps it at 60 FPS.
+- **Stability fixes for macOS,** shipped as small, documented Wine patches: Steam's UI, the
+  Rockstar Games Launcher, a deadlock that froze the game on a black screen, and more
+  ([list](#wine-patches)).
+- **External SSD friendly:** on exFAT/NTFS disks metalrun creates an APFS disk image, so Wine gets
+  the symlinks and permissions it needs. Your disk is never reformatted.
+- **No credentials:** you sign in to Steam and Rockstar Games in their own windows. metalrun never
+  sees or stores your passwords.
+- **Python standard library only:** it runs with the `python3` that ships with macOS.
 
-./metalrun.sh storage create --disk /Volumes/MiSSD   # prepara el almacenamiento
-./metalrun.sh storage status                         # estado y uso
-./metalrun.sh storage mount | unmount                # desmonta antes de expulsar el disco
+## Tested hardware
 
-brew tap gcenx/wine && brew trust --cask gcenx/wine/game-porting-toolkit
-brew install --cask gcenx/wine/game-porting-toolkit  # aporta las librerias x86_64 para compilar
-brew install bison flex gnutls freetype mingw-w64    # herramientas y headers de build
-./metalrun.sh engine build                           # compila Wine desde las fuentes de CrossOver (~1 h)
-./metalrun.sh engine update-d3dmetal                 # instala D3DMetal desde TU dmg del GPTK
-./metalrun.sh engine probe                           # prueba real de DirectX 11
-
-./metalrun.sh init                                   # prefijo + Steam oficial de Valve
-./metalrun.sh steam                                  # abre Steam: inicia sesion e instala el juego
-./metalrun.sh stop                                   # cierra Steam y Wine
-
-./metalrun.sh run                                    # lanza GTA V Legacy via Steam con D3DMetal
-./metalrun.sh run --hud                              # con FPS en pantalla (Metal HUD)
-./metalrun.sh run --perf --restart                   # HUD + registro de FPS en el log del sistema
-./metalrun.sh perf                                   # resume FPS y tirones de esa partida
-./metalrun.sh tune                                   # ajusta settings.xml de GTA V para Mac (tras abrirlo 1 vez)
-./metalrun.sh tune calidad --pantalla ventana        # otro preset / ventana sin bordes en vez de completa
-./metalrun.sh rockstar                               # arreglo del Rockstar Games Launcher (run lo aplica solo)
-./metalrun.sh status                                 # resumen: disco, motor, msync, Steam, juego, energia
-./metalrun.sh shortcut                               # crea ~/Applications/GTA V (metalrun).app
-./metalrun.sh cache list | clear                     # cache de shaders de D3DMetal
-```
-
-### Rendimiento
-
-| Que | Por defecto | Por que |
-|---|---|---|
-| msync (motor CrossOver) | activado | Sincronizacion entre hilos ~3x mas rapida (ping-pong de eventos: 19.5 -> 6.6 us). `METALRUN_MSYNC=0` lo apaga |
-| Perfil `equilibrado` | tope 60 FPS | Pantalla de 60 Hz y equipo sin ventilador: >60 no se ve y provoca estrangulamiento termico. `--profile rendimiento` quita el tope, `bateria` lo baja a 30 |
-| Overlay de Steam en el juego | desactivado | Fuente comun de caidas y perdida de FPS bajo Wine (`SteamNoOverlayUIDrawing=1`; `--overlay` lo mantiene) |
-| Modo Retina de Wine (`tune`) | activado | Sin el, Windows ve el escritorio en puntos (1280x832 en un MacBook Air de 13"): GTA entrega cuadros de ese tamano aunque pida 2560x1600 y macOS duplica cada pixel (dientes de sierra, texto pixelado). Con Retina el juego se dibuja a los pixeles reales; el DPI sube a 192 para que Steam y los launchers se vean del mismo tamano. Vale para todo el prefijo: `run` reinicia Steam si cambia (la app lo hace sola). `tune --sin-retina` lo quita |
-| `tune equilibrado` | pantalla completa a resolucion nativa (2560x1664), mundo 3D a la mitad (escalado de cuadro 1/2), VSync on, DX11, FXAA, anisotropico x16, sombras suaves, efectos medios | Benchmark de GTA en un MacBook Air M5 (tope 60): igual que sin Retina, 60 FPS de media y 99,9% de cuadros bajo 33 ms en la pasada mas pesada; menus, HUD y texto nitidos y el 3D agrandado suave, sin bloques. `tune calidad` dibuja el 3D a resolucion nativa (la imagen mas nitida; en esa pasada baja a 52 FPS de media) y `tune rendimiento` baja los efectos |
-| VSync del juego | activado | Sin VSync los fotogramas no van alineados al refresco y hay saltos aunque vaya a 60 FPS |
-| Pantalla completa nativa de macOS (solo `GTA5.exe`) | activada | D3DMetal muestra la "pantalla completa" como una ventana sin bordes del tamano del escritorio. Con el parche `winemac-native-fullscreen` esa ventana entra en la pantalla completa de macOS, en su propio Space: los gestos del trackpad, Cmd+Tab y las demas pantallas siguen funcionando, sin barra de menu, Dock ni cursor de macOS encima. En Macs con notch el Space queda debajo de la camara: el juego sigue creyendo que ocupa la pantalla entera y macOS lo muestra escalado a esa zona, sin deformar. `tune --pantalla ventana` la quita |
-
-Las opciones de `run` se heredan del proceso de Steam: si Steam ya esta abierto con otras, `run` pide
-`--restart` (cierre ordenado con `steam.exe -shutdown`; las descargas se retoman solas).
-
-### Solucion de problemas
-
-| Sintoma | Que hacer |
-|---|---|
-| El juego dejo de arrancar sin cambios | `metalrun cache clear` (recomendacion del Read Me del GPTK) |
-| El Rockstar Games Launcher no deja iniciar sesion | `metalrun run --offline` (`-scOfflineOnly`: modo historia sin login de Social Club) |
-| Aviso de BattlEye | Solo GTA Online lo exige y no funciona en Wine. Para modo historia, desactiva BattlEye en los ajustes del Rockstar Games Launcher |
-| FPS bajos | Conecta el cargador y quita el modo de bajo consumo (`metalrun status` lo avisa); `metalrun tune rendimiento` |
-| Tirones | La primera partida compila shaders (van a menos). `run` avisa si queda poca memoria libre: cierra navegador, Teams, Outlook. Mide con `run --perf` + `metalrun perf` |
-| Imagen con dientes de sierra / sin pantalla completa | `metalrun tune` (modo Retina y pantalla completa nativa) y `metalrun run --restart`; en el juego, Configuracion > Graficos > Tipo de pantalla |
-| `metalrun run` no abre el juego (Steam: `AppError_16`) | Un informador de errores de Steam quedo colgado de la partida anterior y Steam lo cuenta como parte del juego. `run` lo cierra solo si GTA V no esta abierto; a mano: `metalrun stop` |
-| La camara va mas rapida que antes | Con el modo Retina el raton cuenta en pixeles: baja la sensibilidad en Ajustes > Raton del juego |
-| El juego no entra en pantalla completa de macOS (cursor de macOS encima, barra de menu o Dock visibles) | Si abrio detras de otra ventana, haz clic en el. `metalrun run` activa la pantalla completa nativa si no se configuro otra cosa y `metalrun tune` la vuelve a activar; Wine la lee al abrir el juego. Requiere el motor con el parche (`metalrun engine build`) |
-| "The Rockstar Games Launcher failed to initialize" | `metalrun rockstar` (run ya lo aplica): el launcher necesita el Direct3D de Wine, no D3DMetal |
-| Expulsar el SSD | `metalrun stop` y luego `metalrun storage unmount` (se niega si Wine sigue usando la imagen) |
-
-### Por que compilar Wine
-
-| Motor | Steam 64-bit | D3DMetal |
-|---|---|---|
-| cask `game-porting-toolkit` 3.0-3 (Wine 7.7) | ❌ se cae en `BCryptGenRandom(BCRYPT_RNG_ALG_HANDLE)` | ✅ 3.0 / ❌ 4.0b3 |
-| Wine 11 de WineHQ | - | ❌ falta `macdrv_functions` (parche de CrossOver) |
-| **Wine de fuentes CrossOver 26.3.0 (Wine 11.0)** + parches de metalrun | ✅ UI, conexion y login | ✅ 4.0b3 |
-
-`engine build` usa las fuentes LGPL que publica CodeWeavers, llvm-mingw para la parte Windows y las
-librerias x86_64 del cask para gnutls/freetype. Notas del build en
-`metalrun/scripts/build_crossover_wine.sh` (orden del PATH, SONAME de gnutls, imports diferidos).
-
-Parches de metalrun sobre CrossOver (`metalrun/scripts/patches/`):
-
-| Parche | Problema en macOS |
-|---|---|
-| `kernelbase-cef-in-process-gpu` | UI de Steam negra y ventana del Rockstar Games Launcher invisible: el proceso GPU de CEF compone en una ventana de otro proceso |
-| `ntdll-querydirectoryobject-boolean-macos` | `GetLogicalDrives` en bucle infinito (pagina Storage de Steam, Rockstar Games Launcher colgado en el logo): el clang de Apple lee el BOOLEAN `restart` con 32 bits y la basura de la pila lo vuelve TRUE |
-| `server-udp-connect-port0-macos` | macOS rechaza `connect()` UDP a puerto 0; Steam no obtiene la IP local y nunca conecta a sus servidores |
-| `winemac-native-fullscreen` | La "pantalla completa" de D3DMetal es una ventana sin bordes encima del escritorio, y capturar las pantallas apaga las demas y desactiva los gestos. Agrega la opcion `NativeFullscreen`: esa ventana entra en la pantalla completa nativa de macOS (Space propio). Si el Space es mas chico que la pantalla (notch), el juego conserva su marco y se muestra escalado, con el raton convertido: informarle el marco del Space hacia que GTA volviera a pedir la pantalla entera sin fin (imagen que se estira y se corta) |
-| `kernelbase-hide-auto-debugger` | Al arrancar, GTA V a veces dispara una asercion de Steam; el informador de errores de Steam se cae en Wine y `winedbg` abria una consola que sacaba al juego de su pantalla completa. La consola queda oculta (el informador sigue en manos de winedbg: si muere, GTA se cierra con el) |
-| `winemac-d3dmetal-destroy-deadlock` | Juego colgado en pantalla negra al arrancar: `macdrv_DestroyWindow` liberaba las superficies de D3DMetal con el candado de la ventana tomado, en orden inverso al de `client_surface_present`; si GTA cerraba una ventana auxiliar mientras presentaba un cuadro, los dos hilos se esperaban para siempre |
-
-
-
-Tests (Python 3.9+, sin dependencias):
-
-```sh
-python3 -m unittest
-```
-
-## Plan
-
-| Fase | Contenido | Estado |
-|---|---|---|
-| 0 | Requisitos: Rosetta 2, Xcode CLT, GPTK, disco | Hecho (`doctor`) |
-| 1 | Almacenamiento (`storage`), motor (`engine`) y prueba DX11 real (`engine probe`) | Hecho |
-| 2 | Motor propio (`engine build`), Steam (`init`, `steam`, `stop`) | En curso: Steam OK, falta GTA |
-| 3 | Pulido: logs, backend DXVK alternativo, `.app` para el Dock | Pendiente |
-| 4 | (Opcional) GTA V Enhanced (DX12) | Pendiente |
-
-## Decisiones de diseno
-
-- **Python 3, solo stdlib:** funciona con el `python3` que trae macOS, sin instalar nada.
-- **Discos exFAT/NTFS:** no soportan symlinks ni permisos Unix, que Wine necesita. En esos discos metalrun
-  crea una imagen APFS (`metalrun.sparsebundle`) y la monta al jugar. Nunca reformatea tu disco.
-- **Sin binarios de terceros en el repo:** D3DMetal se toma de tu propia copia del GPTK y Wine se instala
-  con Homebrew.
-
-## Probado en
-
-| Equipo | macOS | Juego | Resultado |
+| Mac | macOS | Storage | Result |
 |---|---|---|---|
-| Apple M5, 16 GB, SSD externo USB 3.1 (exFAT) | 27.2 | `d3d11probe` | DX11 OK via D3DMetal 3.0, feature level 11_1 |
-| Apple M5, 16 GB, SSD externo USB 3.1 (exFAT) | 27.2 | `d3d11probe` | DX11 OK via D3DMetal 4.0b3 en Wine CrossOver 26.3.0 |
-| Apple M5, 16 GB, SSD externo USB 3.1 (exFAT) | 27.2 | Steam (64-bit) | UI, conexion a CM y login OK |
-| Apple M5, 16 GB, SSD externo USB 3.1 (exFAT) | 27.2 | GTA V Legacy | Pendiente |
+| MacBook Air M5, 16 GB | 27.2 | External SSD over USB 3.1 (exFAT, APFS image) | GTA V Legacy 1.0.3889, Story Mode at 60 FPS (`tune balanced`), native fullscreen below the notch |
 
-## Aviso legal
+Reports from other Macs are welcome: please [open an issue](../../issues/new/choose).
 
-metalrun es un proyecto independiente, **no afiliado, patrocinado ni aprobado** por Rockstar Games,
-Take-Two Interactive, Valve ni Apple. "Grand Theft Auto", "GTA" y sus logos son marcas de Take-Two Interactive;
-se mencionan solo para indicar compatibilidad. Necesitas tu propia copia legitima del juego.
-El Game Porting Toolkit esta sujeto a la licencia de Apple, que debes aceptar al descargarlo.
+## Requirements
 
-## Licencia
+- A Mac with **Apple Silicon** (M1 or later). 16 GB of RAM recommended.
+- A macOS version supported by the Game Porting Toolkit release you download (see Apple's notes).
+- **Rosetta 2** and the **Xcode Command Line Tools**.
+- **[Homebrew](https://brew.sh)** (to install the build dependencies).
+- The **Game Porting Toolkit** `.dmg`, downloaded by you with your Apple ID from
+  <https://developer.apple.com/download/all/> (search for "Game Porting Toolkit"; a free Apple
+  developer account is enough). You accept Apple's license when you download it.
+- **GTA V Legacy** purchased on Steam (AppID 271590), plus a Rockstar Games account for the
+  Rockstar Games Launcher.
+- About **130 GB** free, on the internal disk or a fast external SSD.
 
-[GPL-3.0](LICENSE) - Nicolas Barbosa
+`./metalrun.sh doctor` checks all of this for you.
+
+## Installation
+
+metalrun runs straight from the repository; there is nothing to install. Every step is
+idempotent, so you can re-run any of them.
+
+**1. Get metalrun and check your Mac**
+
+```sh
+git clone https://github.com/nikotpab/metalrun.git
+cd metalrun
+./metalrun.sh doctor                         # add --disk /Volumes/MySSD to check a specific disk
+```
+
+**2. Choose where the game lives** (about 130 GB)
+
+```sh
+./metalrun.sh storage create --disk /Volumes/MySSD
+```
+
+On APFS disks this is a plain folder; on exFAT/NTFS disks it is a growable APFS image
+(`metalrun.sparsebundle`).
+
+**3. Build the engine** (once, about an hour)
+
+```sh
+brew tap gcenx/wine
+brew trust --cask gcenx/wine/game-porting-toolkit
+brew install --cask gcenx/wine/game-porting-toolkit   # provides the x86_64 libraries for the build
+brew install bison flex gnutls freetype mingw-w64      # build tools and headers
+./metalrun.sh engine build                             # Wine from the CrossOver sources + metalrun's patches
+./metalrun.sh engine update-d3dmetal                   # D3DMetal from YOUR Game Porting Toolkit dmg
+./metalrun.sh engine probe                             # real DirectX 11 test on your GPU
+```
+
+**4. Install Steam and the game**
+
+```sh
+./metalrun.sh init     # creates the Wine prefix and installs Steam from Valve's official installer
+./metalrun.sh steam    # sign in to Steam and install Grand Theft Auto V Legacy
+```
+
+**5. First launch**
+
+```sh
+./metalrun.sh run
+```
+
+The Rockstar Games Launcher opens first: sign in with your Rockstar Games account. For Story Mode,
+turn off BattlEye in the launcher (Settings > My installed games > Grand Theft Auto V Legacy); this
+is Rockstar's own option for playing Story Mode only. Let the game reach its main menu once so it
+creates its settings file, then quit the game.
+
+**6. Tune the settings and play**
+
+```sh
+./metalrun.sh tune             # Retina mode, native fullscreen and Mac-friendly graphics settings
+./metalrun.sh run --restart    # restarts Steam so every process picks up Retina mode
+./metalrun.sh shortcut         # optional: creates ~/Applications/metalrun.app for the Dock
+```
+
+## Everyday use
+
+```sh
+./metalrun.sh run                 # launch the game (or open the shortcut app)
+./metalrun.sh stop                # close Steam and every Wine process
+./metalrun.sh storage unmount     # before ejecting the external disk
+./metalrun.sh status              # disk, engine, Steam, game and power at a glance
+```
+
+If a window opens behind other apps, click it (macOS only lets the app you are using bring windows
+to the front).
+
+## Command reference
+
+| Command | What it does |
+|---|---|
+| `doctor [--disk PATH]` | Checks Apple Silicon, Rosetta 2, the Xcode tools, Homebrew, mingw-w64, the Game Porting Toolkit dmg and the target disk |
+| `storage create --disk PATH [--size GB]` | Sets up storage: a folder on APFS, or an APFS image on exFAT/NTFS disks |
+| `storage mount` / `unmount [--force]` / `status` | Mounts, unmounts (refuses while Wine is using it) or describes the storage |
+| `engine build [--version V] [--step STEP]` | Builds Wine from the CrossOver sources with metalrun's patches and makes it the active engine |
+| `engine update-d3dmetal [--dmg PATH]` | Installs D3DMetal from your Game Porting Toolkit dmg, verifies it with a DirectX 11 test and rolls back on failure |
+| `engine probe` / `status` / `restore` / `use KIND` | DirectX 11 test, versions, restore the original D3DMetal, switch engines |
+| `init` | Creates the Wine prefix and installs Steam from Valve's official installer (checks Valve's signature marker) |
+| `steam` | Opens the Steam client |
+| `run [--profile P] [--fps N] [--hud] [--perf] [--offline] [--restart]` | Launches GTA V through Steam (see the profiles below) |
+| `tune [quality\|balanced\|performance] [--mode fullscreen\|windowed] [--no-retina] [--dry-run] [--restore]` | Tunes `settings.xml`, Retina mode and fullscreen; keeps a copy of the original |
+| `perf [--minutes N]` | Summarizes FPS and stutters of a session launched with `run --perf` |
+| `status` | Read-only summary (doesn't mount anything or start Wine) |
+| `cache list` / `cache clear [EXE] [--all]` | D3DMetal's shader cache (clear it if a game stops launching) |
+| `rockstar [--undo]` | Rockstar Games Launcher fix (`run` applies it automatically) |
+| `shortcut [--name NAME]` | Creates an app in `~/Applications` that runs `metalrun run --restart` |
+| `stop` | Closes Steam cleanly and stops every Wine process of the prefix |
+
+`run` profiles:
+
+| Profile | FPS cap | Use |
+|---|---|---|
+| `balanced` (default) | 60 | Smooth on 60 Hz displays without heating a fanless Mac |
+| `performance` | none | Maximum FPS, more heat and power |
+| `battery` | 30 | Longer battery life |
+
+The game inherits its options from the Steam process that launches it, so `run` asks for `--restart`
+when Steam is already open with different options (downloads pause and resume on their own).
+
+## How it works
+
+```
+metalrun (Python CLI)
+ ├─ storage   folder or APFS sparsebundle on your disk: Wine prefix + Steam library
+ ├─ engine    Wine 11 built from CrossOver 26.3.0 sources + metalrun patches
+ │            + D3DMetal copied from YOUR Game Porting Toolkit (DirectX 11/12 -> Metal)
+ └─ run       Steam for Windows (official client) -> Rockstar Games Launcher -> GTA5.exe
+              options passed through Steam's environment (D3DMetal FPS cap, HUD, msync...)
+```
+
+- **Why build Wine:** D3DMetal needs the `macdrv_functions` export that only CrossOver's Mac driver
+  has, and the Wine 7.7 in the Game Porting Toolkit cask can't run the current 64-bit Steam client.
+  metalrun builds CrossOver's LGPL sources with llvm-mingw and the cask's x86_64 libraries.
+- **Steam** runs its UI in software rendering (`-cef-disable-gpu -cef-disable-sandbox`), the only
+  stable mode under Wine on macOS.
+- **Rockstar Games Launcher:** it draws with Direct2D on D3D10, which D3DMetal doesn't implement,
+  so the launcher (only) uses Wine's own Direct3D. The game keeps using D3DMetal.
+- **Native fullscreen:** a per-app Mac driver option (`NativeFullscreen`, added by a metalrun patch)
+  makes the game's fullscreen window enter a macOS fullscreen Space.
+- **Retina mode:** Wine's `RetinaMode` plus 192 DPI, so Windows sees the panel's real pixels and
+  Steam and the launchers keep their size.
+- **msync:** CrossOver's mach-port synchronization, about 3x faster than the default (measured
+  event ping-pong: 19.5 µs -> 6.6 µs). `METALRUN_MSYNC=0` turns it off.
+
+### Wine patches
+
+All patches live in [`metalrun/scripts/patches`](metalrun/scripts/patches) and are applied by
+`engine build`. Each one starts with a description of the problem it fixes. They modify Wine and
+are licensed like Wine, under LGPL-2.1-or-later.
+
+| Patch | Problem on macOS |
+|---|---|
+| `kernelbase-cef-in-process-gpu` | Steam's UI is black and the Rockstar Games Launcher window is invisible: CEF's GPU process composites into another process's window |
+| `kernelbase-hide-auto-debugger` | When Steam's crash reporter crashes (GTA V triggers a Steam assertion at startup), Wine's debugger console came to the front and took the game out of fullscreen |
+| `ntdll-querydirectoryobject-boolean-macos` | `GetLogicalDrives` looped forever (Steam's Storage page, the launcher stuck on its logo): Apple's clang reads a BOOLEAN argument as 32 bits |
+| `server-udp-connect-port0-macos` | macOS rejects UDP `connect()` to port 0; Steam couldn't find its local IP and never connected |
+| `winemac-d3dmetal-destroy-deadlock` | The game froze on a black screen: a lock-order deadlock between destroying a window and presenting a frame |
+| `winemac-native-fullscreen` | D3DMetal's "fullscreen" is a borderless window over the desktop, and capturing the displays turns the others off and disables gestures. Adds native fullscreen in its own Space, scaled below the notch |
+
+## Performance and image quality
+
+Measured with GTA V's built-in benchmark on a MacBook Air M5 (16 GB, 60 Hz panel), `balanced`
+graphics, 60 FPS cap, VSync on. The table shows the heaviest pass (the final flight and drive
+through the city):
+
+| Rendering | Average FPS | Frames under 33 ms | Image |
+|---|---|---|---|
+| Without Retina mode (Wine in points) | 60.2 | 99.8% | 1280x832 doubled by macOS: jagged, pixelated text |
+| **Retina, 3D at 1/2 (`tune balanced`, default)** | **60.1** | **99.9%** | Menus, HUD and text at full resolution; 3D upscaled smoothly by the game |
+| Retina, 3D at 3/4 | 54.6 | 96.2% | Sharper 3D |
+| Retina, 3D at native resolution (`tune quality`) | 52.0 | 93.6% | Sharpest |
+
+Other defaults and why:
+
+| Setting | Default | Why |
+|---|---|---|
+| FPS cap | 60 (`run --profile balanced`) | More than 60 can't be seen on a 60 Hz panel and makes a fanless Mac throttle |
+| VSync | on | Without it frames aren't aligned with the refresh and you get judder even at 60 FPS |
+| Steam overlay in game | off | A common source of crashes and FPS loss under Wine (`run --overlay` keeps it) |
+| DirectX | 11 | DX10/10.1 paths are not supported by D3DMetal |
+| Anti-aliasing | FXAA | MSAA is expensive in GTA's deferred renderer |
+| Anisotropic filtering | 16x | Nearly free on Apple GPUs |
+
+`tune quality` and `tune performance` trade image quality and FPS in either direction. Measure your
+own sessions with `run --perf` and `perf`.
+
+## Troubleshooting
+
+| Symptom | What to do |
+|---|---|
+| A game window opened behind other apps | Click it: macOS only lets the app you are using bring windows to the front |
+| `run` says Steam is open with other options | `./metalrun.sh run --restart` (the shortcut app always does this) |
+| The game doesn't launch and Steam logs `AppError_16` | A Steam crash reporter from the previous session is still running. `run` closes it when the game isn't running; otherwise `./metalrun.sh stop` |
+| "The Rockstar Games Launcher failed to initialize" | `./metalrun.sh rockstar` (`run` already applies it) |
+| The launcher won't let you sign in | `./metalrun.sh run --offline` (`-scOfflineOnly`: Story Mode without Social Club sign-in) |
+| BattlEye warning | Only GTA Online needs it and it doesn't work under Wine. For Story Mode, turn BattlEye off in the Rockstar Games Launcher settings |
+| Jagged or pixelated image, or no fullscreen | `./metalrun.sh tune` and then `./metalrun.sh run --restart` |
+| The game isn't in macOS fullscreen (menu bar or Dock visible) | Make sure the game window is active (click it). `tune --mode fullscreen` restores the option; it needs the engine built with the patches (`engine build`) |
+| The camera feels faster than before | With Retina mode the mouse counts in pixels: lower the sensitivity in the game's mouse settings |
+| Low FPS | Plug in the charger and turn off Low Power Mode (`status` warns about both); try `tune performance` |
+| Stutters | The first sessions compile shaders and it gets better. Close memory-hungry apps (`run` warns when memory is low). Measure with `run --perf` + `perf` |
+| The game stopped launching after an update | `./metalrun.sh cache clear` (as the Game Porting Toolkit Read Me recommends) |
+| Ejecting the SSD fails | `./metalrun.sh stop`, then `./metalrun.sh storage unmount` |
+
+## FAQ
+
+**Does GTA Online work?** No, and it won't. GTA Online requires BattlEye, which doesn't run under
+Wine, and metalrun will never try to work around an anti-cheat.
+
+**Is this safe for my account?** metalrun doesn't modify game files, inject code into the game or
+touch any anti-cheat; it runs the unmodified game through a compatibility layer for Story Mode.
+Use it at your own risk, as with any unofficial software, and follow Rockstar's and Valve's terms.
+
+**What about GTA V Enhanced (DirectX 12)?** Not supported yet.
+
+**Intel Macs?** No. D3DMetal requires Apple Silicon.
+
+**Why not CrossOver or Whisky?** metalrun is free and open source, targets this one game end to
+end and fixes macOS-specific problems (fullscreen, notch, Retina, the launcher). CrossOver is a
+great commercial product; metalrun builds on CodeWeavers' open-source Wine sources.
+
+**Where are my files?** The prefix and the Steam library live in the storage you chose. metalrun's
+own configuration, logs and engine live in `~/Library/Application Support/metalrun`.
+
+## Development
+
+```sh
+python3 -m unittest      # Python 3.9+, no dependencies
+```
+
+The code is plain Python (standard library only) with pure functions separated from the parts that
+touch the system, so most logic is tested without a Mac GPU or Wine. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for the guidelines, including what kinds of contributions are
+out of scope (anything related to GTA Online, anti-cheat or DRM).
+
+## Legal
+
+- metalrun is an independent project and is **not affiliated with, endorsed by or sponsored by**
+  Rockstar Games, Take-Two Interactive, Valve, Apple or CodeWeavers.
+- "Grand Theft Auto", "GTA", "Rockstar Games" and their logos are trademarks of Take-Two
+  Interactive Software. "Steam" is a trademark of Valve Corporation. "Apple", "Mac", "Metal" and
+  "Rosetta" are trademarks of Apple Inc. "CrossOver" is a trademark of CodeWeavers. They are used
+  here only to describe compatibility.
+- metalrun does not distribute any game files, assets or code from Rockstar Games, nor any binary
+  from Apple, Valve or CodeWeavers. You need your own legitimate copy of the game, and you download
+  the Game Porting Toolkit yourself under Apple's license.
+- metalrun does not circumvent, disable or interfere with copy protection, DRM or anti-cheat
+  systems, and is intended for single-player Story Mode only.
+- You are responsible for complying with the terms of service and license agreements of the
+  software you run with it.
+- Rights holders with any concern can open an issue or contact the maintainer through GitHub; it
+  will be addressed promptly.
+
+Third-party components and their licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## License
+
+metalrun is licensed under the [GNU General Public License v3.0](LICENSE). The Wine patches in
+`metalrun/scripts/patches` are licensed under LGPL-2.1-or-later, like the Wine code they modify.

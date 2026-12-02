@@ -1,3 +1,11 @@
+metalrun patch for Wine (CrossOver 26.3.0 sources).
+
+macdrv_DestroyWindow released D3DMetal client surfaces while holding the win_data lock, the
+opposite lock order of client_surface_present. If the game destroyed a window while another thread
+presented a frame, both threads waited forever (black screen at startup).
+
+SPDX-License-Identifier: LGPL-2.1-or-later (the license of the Wine code it modifies)
+
 --- a/dlls/winemac.drv/window.c
 +++ b/dlls/winemac.drv/window.c
 @@ -1323,6 +1323,7 @@
@@ -19,10 +27,10 @@
      release_win_data(data);
      free(data);
 +
-+    /* metalrun: liberar las superficies de D3DMetal sin tener el candado de win_data.
-+       client_surface_release() toma surfaces_lock, y client_surface_present() pide win_data
-+       mientras tiene surfaces_lock: con los dos candados en orden inverso, destruir una ventana
-+       mientras otro hilo presenta un cuadro colgaba el juego (pantalla negra). */
++    /* metalrun: release the D3DMetal surfaces without holding the win_data lock.
++       client_surface_release() takes surfaces_lock, and client_surface_present() asks for
++       win_data while holding surfaces_lock: with both locks taken in opposite order, destroying a
++       window while another thread presented a frame hung the game (black screen). */
 +    if (d3dmetal_client_surfaces) CFRelease(d3dmetal_client_surfaces);
  }
  

@@ -1,10 +1,10 @@
-"""`metalrun perf`: resume el registro del Metal Performance HUD (`metalrun run --perf`).
+"""`metalrun perf`: summarizes the Metal Performance HUD log (`metalrun run --perf`).
 
-Con MTL_HUD_LOG_ENABLED=1 el HUD escribe en el log del sistema, aproximadamente cada segundo, una
-linea `metal-HUD: <fotograma>,<a>,<b><detalle>`. El detalle por fotograma llega redactado
-(`<private>`) sin permisos de administrador, pero el numero de fotograma es publico: la diferencia
-entre dos lineas dividida por el tiempo entre ellas da los FPS de ese segundo. Un segundo por debajo
-del ~95 % del refresco significa que hubo al menos un fotograma perdido: un tiron.
+With MTL_HUD_LOG_ENABLED=1 the HUD writes to the system log, roughly every second, a line
+`metal-HUD: <frame>,<a>,<b><detail>`. The per-frame detail arrives redacted (`<private>`) without
+admin rights, but the frame number is public: the difference between two lines divided by the time
+between them gives that second's FPS. A second below ~95% of the refresh rate means at least one
+frame was dropped: a stutter.
 """
 
 from __future__ import annotations
@@ -19,11 +19,11 @@ from typing import Dict, List, Optional, Tuple
 
 HUD_RE = re.compile(r"metal-HUD: (\d+),")
 PREDICATE = 'eventMessage BEGINSWITH "metal-HUD:"'
-# Menos de esto es una pantalla de carga o el juego en pausa, no un tiron.
+# Less than this is a loading screen or the game paused, not a stutter.
 LOADING_FPS = 10.0
 DROP_RATIO = 0.95
 
-Sample = Tuple[float, int]  # (segundos epoch, numero de fotograma)
+Sample = Tuple[float, int]  # (epoch seconds, frame number)
 
 
 def _ts(text: str) -> Optional[float]:
@@ -36,8 +36,8 @@ def _ts(text: str) -> Optional[float]:
 
 
 def parse_samples(ndjson_text: str) -> Dict[int, List[Sample]]:
-    """Muestras por PID a partir de `log show --style ndjson`. Quita duplicados (el HUD escribe
-    cada linea dos veces, con y sin subsistema)."""
+    """Samples per PID from `log show --style ndjson`. Removes duplicates (the HUD writes each
+    line twice, with and without a subsystem)."""
     out: Dict[int, Dict[int, float]] = {}
     for line in ndjson_text.splitlines():
         try:
@@ -54,7 +54,7 @@ def parse_samples(ndjson_text: str) -> Dict[int, List[Sample]]:
 
 
 def fps_series(samples: List[Sample]) -> List[float]:
-    """FPS de cada intervalo entre lineas consecutivas (descarta reinicios del contador)."""
+    """FPS of each interval between consecutive lines (drops counter resets)."""
     series = []
     for (t0, f0), (t1, f1) in zip(samples, samples[1:]):
         if t1 > t0 and f1 >= f0:
@@ -107,22 +107,22 @@ def _log_show(minutes: int) -> str:
 def report(minutes: int = 15, refresh: int = 60) -> int:
     samples = parse_samples(_log_show(minutes))
     if not samples:
-        print(f"ℹ️  No hay datos del HUD en los ultimos {minutes} min. Lanza con: metalrun run --perf --restart")
+        print(f"ℹ️  No HUD data in the last {minutes} min. Launch with: metalrun run --perf --restart")
         return 1
     pid, data = max(samples.items(), key=lambda kv: len(kv[1]))
     s = summarize(fps_series(data), refresh)
     if s is None:
-        print("ℹ️  Solo hay pantallas de carga en el registro: juega un rato y vuelve a mirar")
+        print("ℹ️  The log only has loading screens: play for a while and check again")
         return 1
-    print(f"Rendimiento (PID {pid}, ultimos {minutes} min, {s.seconds} s jugando, {s.loading} s de carga)")
-    print(f"  FPS medio:      {s.average:5.1f}")
-    print(f"  1% bajo:        {s.low1:5.1f}")
-    print(f"  Peor segundo:   {s.worst:5.1f}")
-    print(f"  Segundos con caidas (<{refresh * DROP_RATIO:.0f} FPS): {s.drops} ({s.drop_pct:.1f}%)")
+    print(f"Performance (PID {pid}, last {minutes} min, {s.seconds} s playing, {s.loading} s loading)")
+    print(f"  Average FPS:    {s.average:5.1f}")
+    print(f"  1% low:         {s.low1:5.1f}")
+    print(f"  Worst second:   {s.worst:5.1f}")
+    print(f"  Seconds with drops (<{refresh * DROP_RATIO:.0f} FPS): {s.drops} ({s.drop_pct:.1f}%)")
     if s.drop_pct < 2:
-        print("✅ Fluido: casi todos los segundos a tope de refresco")
+        print("✅ Smooth: almost every second at the full refresh rate")
     elif s.average >= refresh * DROP_RATIO:
-        print("⚠️  Va a tope pero con tirones sueltos (shaders nuevos, carga de zonas o falta de memoria)")
+        print("⚠️  At the cap but with occasional stutters (new shaders, area streaming or low memory)")
     else:
-        print("⚠️  No llega al refresco: baja calidad (metalrun tune rendimiento) o el tope de FPS")
+        print("⚠️  Below the refresh rate: lower the quality (metalrun tune performance) or the FPS cap")
     return 0

@@ -1,3 +1,11 @@
+metalrun patch for Wine (CrossOver 26.3.0 sources).
+
+macOS rejects a UDP connect() to port 0 (EADDRNOTAVAIL) while Windows and Linux accept it. Steam
+uses it to find the local IP address; without it the client never connects to its servers. The
+wineserver retries with a nonzero port (a UDP connect() sends nothing).
+
+SPDX-License-Identifier: LGPL-2.1-or-later (the license of the Wine code it modifies)
+
 --- a/server/sock.c
 +++ b/server/sock.c
 @@ -2777,7 +2777,32 @@
@@ -6,11 +14,11 @@
          }
 +
 +#ifdef __APPLE__
-+        /* metalrun: macOS rechaza connect() UDP a puerto 0 (EADDRNOTAVAIL); Windows y Linux lo
-+         * aceptan. Programas como Steam lo usan para averiguar la IP local con getsockname()
-+         * (sin IP local el cliente de Steam nunca pide la lista de servidores CM). Un connect()
-+         * UDP no envia nada: se reintenta con un puerto distinto de cero y peer_addr conserva
-+         * el puerto 0 que pidio la aplicacion. */
++        /* metalrun: macOS rejects a UDP connect() to port 0 (EADDRNOTAVAIL); Windows and Linux
++         * accept it. Programs like Steam use it to find the local IP with getsockname()
++         * (without a local IP the Steam client never asks for the CM server list). A UDP
++         * connect() sends nothing: it is retried with a nonzero port and peer_addr keeps the
++         * port 0 the application asked for. */
 +        if (ret < 0 && errno == EADDRNOTAVAIL && sock->type == WS_SOCK_DGRAM)
 +        {
 +            union unix_sockaddr retry_addr = unix_addr;

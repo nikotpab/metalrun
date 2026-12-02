@@ -1,4 +1,4 @@
-"""Configuracion persistente de metalrun (JSON en Application Support)."""
+"""metalrun's persistent configuration (JSON in Application Support)."""
 
 from __future__ import annotations
 

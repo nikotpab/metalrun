@@ -1,3 +1,12 @@
+metalrun patch for Wine (CrossOver 26.3.0 sources).
+
+Apple's clang reads the BOOLEAN `restart` argument of NtQueryDirectoryObject as 32 bits (Darwin
+ABI), but callers from Windows code only set the low byte. Stack garbage made `restart` look TRUE
+on every call and GetLogicalDrives looped forever (Steam's Storage page, Rockstar Games Launcher
+stuck on its logo).
+
+SPDX-License-Identifier: LGPL-2.1-or-later (the license of the Wine code it modifies)
+
 --- a/dlls/ntdll/unix/sync.c
 +++ b/dlls/ntdll/unix/sync.c
 @@ -2081,7 +2081,11 @@
@@ -5,10 +14,10 @@
  {
      unsigned int status, i, count, total_len, pos, used_size, used_count, strpool_head;
 -    ULONG index = restart ? 0 : *context;
-+    /* metalrun: el clang de Apple supone que el llamador extendio el BOOLEAN a 32 bits (ABI de
-+     * Darwin) y lo comprueba con testl; desde Windows solo viene el byte bajo y el resto es basura
-+     * de la pila. Con basura, restart parecia TRUE en cada llamada y GetLogicalDrives (Steam,
-+     * Rockstar Games Launcher) quedaba en un bucle infinito. Se lee solo el byte. */
++    /* metalrun: Apple's clang assumes the caller extended the BOOLEAN to 32 bits (Darwin ABI) and
++     * checks it with testl; coming from Windows only the low byte is set and the rest is stack
++     * garbage. With garbage, restart looked TRUE on every call and GetLogicalDrives (Steam,
++     * Rockstar Games Launcher) looped forever. Only the byte is read. */
 +    ULONG index = *(volatile BOOLEAN *)&restart ? 0 : *context;
      struct directory_entry *entries;
  

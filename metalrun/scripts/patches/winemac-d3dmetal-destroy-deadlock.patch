@@ -1,0 +1,29 @@
+--- a/dlls/winemac.drv/window.c
++++ b/dlls/winemac.drv/window.c
+@@ -1323,6 +1323,7 @@
+ void macdrv_DestroyWindow(HWND hwnd)
+ {
+     struct macdrv_win_data *data;
++    CFMutableArrayRef d3dmetal_client_surfaces;
+ 
+     TRACE("%p\n", hwnd);
+ 
+@@ -1334,11 +1335,17 @@
+     destroy_cocoa_window(data);
+ 
+     /* CW HACK 22435 */
+-    if (data->d3dmetal_client_surfaces) CFRelease(data->d3dmetal_client_surfaces);
++    d3dmetal_client_surfaces = data->d3dmetal_client_surfaces;
+ 
+     CFDictionaryRemoveValue(win_datas, hwnd);
+     release_win_data(data);
+     free(data);
++
++    /* metalrun: liberar las superficies de D3DMetal sin tener el candado de win_data.
++       client_surface_release() toma surfaces_lock, y client_surface_present() pide win_data
++       mientras tiene surfaces_lock: con los dos candados en orden inverso, destruir una ventana
++       mientras otro hilo presenta un cuadro colgaba el juego (pantalla negra). */
++    if (d3dmetal_client_surfaces) CFRelease(d3dmetal_client_surfaces);
+ }
+ 
+ 

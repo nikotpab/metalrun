@@ -1,0 +1,625 @@
+--- a/dlls/winemac.drv/macdrv_main.c
++++ b/dlls/winemac.drv/macdrv_main.c
+@@ -44,6 +44,7 @@
+ 
+ int topmost_float_inactive = TOPMOST_FLOAT_INACTIVE_NONFULLSCREEN;
+ bool capture_displays_for_fullscreen = false;
++bool native_fullscreen = false;
+ BOOL allow_vsync = TRUE;
+ BOOL allow_set_gamma = TRUE;
+ /* CrossOver Hack 10912: Mac Edit menu */
+@@ -325,6 +326,11 @@
+ 
+     if (!get_config_key(hkey, appkey, "CaptureDisplaysForFullscreen", buffer, sizeof(buffer)))
+         capture_displays_for_fullscreen = IS_OPTION_TRUE(buffer[0]);
++
++    /* metalrun: las ventanas sin bordes que cubren una pantalla entran en la pantalla completa
++       nativa de macOS (cocoa_window.m). */
++    if (!get_config_key(hkey, appkey, "NativeFullscreen", buffer, sizeof(buffer)))
++        native_fullscreen = IS_OPTION_TRUE(buffer[0]);
+ 
+     if (!get_config_key(hkey, appkey, "AllowVerticalSync", buffer, sizeof(buffer)))
+         allow_vsync = IS_OPTION_TRUE(buffer[0]);
+--- a/dlls/winemac.drv/macdrv_cocoa.h
++++ b/dlls/winemac.drv/macdrv_cocoa.h
+@@ -131,6 +131,7 @@
+ extern bool macdrv_err_on;
+ extern int topmost_float_inactive;
+ extern bool capture_displays_for_fullscreen;
++extern bool native_fullscreen;
+ /* CrossOver Hack 10912: Mac Edit menu */
+ extern int mac_edit_menu;
+ extern bool left_option_is_alt;
+--- a/dlls/winemac.drv/cocoa_window.h
++++ b/dlls/winemac.drv/cocoa_window.h
+@@ -70,6 +70,10 @@
+     BOOL exitingFullScreen;
+     NSRect nonFullscreenFrame;
+     NSTimeInterval enteredFullScreenTime;
++    BOOL autoFullScreen;            /* metalrun: en pantalla completa nativa por cubrir una pantalla */
++    BOOL autoFullScreenPending;
++    BOOL autoFullScreenSuppressed;  /* el usuario salio de esa pantalla completa: no volver a entrar solo */
++    NSRect autoFullScreenWineRect;  /* marco que conserva la app mientras el Space la muestra escalada */
+ 
+     int draggingPhase;
+     NSPoint dragStartPosition;
+@@ -102,6 +106,13 @@
+ 
+     - (NSInteger) minimumLevelForActive:(BOOL)active;
+     - (void) updateFullscreen;
++    - (void) updateAutoFullScreen;
++    - (BOOL) autoFullScreenScaled;
++    - (BOOL) getAutoFullScreenAppRect:(CGRect*)appRect spaceRect:(CGRect*)spaceRect;
++    - (CGPoint) appPointFromScreenPoint:(CGPoint)point;
++    - (CGPoint) screenPointFromAppPoint:(CGPoint)point;
++    - (NSRect) displayFrameForWineViewFrame:(NSRect)frame;
++    - (void) layoutAutoFullScreenViews;
+ 
+     - (void) postKeyEvent:(NSEvent *)theEvent;
+     - (void) postBroughtForwardEvent;
+--- a/dlls/winemac.drv/cocoa_window.m
++++ b/dlls/winemac.drv/cocoa_window.m
+@@ -368,6 +368,9 @@
+     BOOL _everHadGLContext;
+     BOOL _cachedHasGLDescendant;
+     BOOL _cachedHasGLDescendantValid;
++
++    NSRect wineViewFrame;   /* metalrun: marco que pidio Wine, antes de escalarlo */
++    BOOL hasWineViewFrame;
+ 
+     NSMutableAttributedString* markedText;
+     NSRange markedTextSelection;
+@@ -389,6 +392,11 @@
+     - (void) wine_setBackingSize:(const int*)newBackingSize;
+ 
+     - (WineMetalView*) newMetalViewWithDevice:(id<MTLDevice>)device;
++
++    - (NSRect) wine_viewFrame;
++    - (BOOL) wine_hasViewFrame;
++    - (void) wine_rememberViewFrame:(NSRect)frame;
++    - (void) wine_setMetalContentsGravity:(NSString*)gravity;
+ 
+ @end
+ 
+@@ -687,6 +695,32 @@
+         }
+     }
+ 
++    /* metalrun: marco que pidio Wine para la vista, antes de escalarlo (ver
++       -[WineWindow autoFullScreenScaled]). */
++    - (NSRect) wine_viewFrame
++    {
++        return wineViewFrame;
++    }
++
++    - (BOOL) wine_hasViewFrame
++    {
++        return hasWineViewFrame;
++    }
++
++    - (void) wine_rememberViewFrame:(NSRect)frame
++    {
++        wineViewFrame = frame;
++        hasWineViewFrame = TRUE;
++    }
++
++    - (void) wine_setMetalContentsGravity:(NSString*)gravity
++    {
++        CALayer* layer = [_metalView layer];
++
++        if (layer && ![layer.contentsGravity isEqualToString:gravity])
++            layer.contentsGravity = gravity;
++    }
++
+     - (WineMetalView*) newMetalViewWithDevice:(id<MTLDevice>)device
+     {
+         if (_metalView) return _metalView;
+@@ -696,6 +730,10 @@
+         [self setAutoresizesSubviews:YES];
+         [self addSubview:view positioned:NSWindowBelow relativeTo:nil];
+         _metalView = view;
++
++        /* metalrun: ver -[WineWindow autoFullScreenScaled]. */
++        if (native_fullscreen && [self.window isKindOfClass:[WineWindow class]])
++            [(WineWindow*)self.window layoutAutoFullScreenViews];
+ 
+         [(WineWindow*)self.window windowDidDrawContent];
+ 
+@@ -1149,24 +1187,187 @@
+ 
+         if (allow_immovable_windows || cursor_clipping_locks_windows)
+             [self setMovable:[self allowsMovingWithMaximized:maximized]];
++    }
++
++    /* metalrun (NativeFullscreen): una ventana sin bordes que cubre una pantalla entera (asi
++       muestran la "pantalla completa" D3DMetal y DXGI) entra en la pantalla completa nativa de
++       macOS, en su propio Space, en vez de flotar sobre la barra de menu o capturar las
++       pantallas. Las demas pantallas siguen funcionando y los gestos del trackpad cambian de
++       Space como con cualquier app de Mac. */
++    - (BOOL) autoFullScreenEligible:(NSWindowCollectionBehavior)behavior
++    {
++        NSUInteger style = [self styleMask];
++
++        if (!native_fullscreen || !(behavior & NSWindowCollectionBehaviorParticipatesInCycle) ||
++            (style & (NSWindowStyleMaskTitled | NSWindowStyleMaskUtilityWindow)) || maximized ||
++            self.parentWindow || self.latentParentWindow)
++            return NO;
++        if (style & NSWindowStyleMaskFullScreen)
++            return YES;
++        return screen_covered_by_rect([self contentRectForFrameRect:self.wine_fractionalFrame], [NSScreen screens]) != nil;
++    }
++
++    - (void) exitAutoFullScreen
++    {
++        autoFullScreen = FALSE;
++        [self exitFullScreenAttempt:0];
++    }
++
++    - (void) exitFullScreenAttempt:(int)attempt
++    {
++        if (autoFullScreen || !([self styleMask] & NSWindowStyleMaskFullScreen) || exitingFullScreen)
++            return;
++        [super toggleFullScreen:nil];
++        /* Cocoa ignora la peticion mientras termina una transicion: se reintenta en un momento. */
++        if (!exitingFullScreen && attempt < 10)
++            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 200 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
++                [self exitFullScreenAttempt:attempt + 1];
++            });
++    }
++
++    - (void) updateAutoFullScreen
++    {
++        if (!native_fullscreen || enteringFullScreen || exitingFullScreen)
++            return;
++        if (![self autoFullScreenEligible:[self collectionBehavior]])
++        {
++            autoFullScreenSuppressed = FALSE;
++            return;
++        }
++        if (([self styleMask] & NSWindowStyleMaskFullScreen) || autoFullScreenPending || autoFullScreenSuppressed ||
++            ![self isVisible] || [self isMiniaturized] || self.disabled || ![NSApp isActive])
++            return;
++
++        /* Fuera del evento o del cambio de marco en curso: entrar en pantalla completa inicia una
++           animacion y Cocoa puede estar ajustando todavia la ventana. */
++        autoFullScreenPending = TRUE;
++        dispatch_async(dispatch_get_main_queue(), ^{
++            autoFullScreenPending = FALSE;
++            [self adjustFullScreenBehavior:[self collectionBehavior]];
++            if (!([self styleMask] & NSWindowStyleMaskFullScreen) && !enteringFullScreen && !exitingFullScreen &&
++                !autoFullScreenSuppressed && [self autoFullScreenEligible:[self collectionBehavior]] &&
++                ([self collectionBehavior] & NSWindowCollectionBehaviorFullScreenPrimary) &&
++                [self isVisible] && ![self isMiniaturized] && !self.disabled && [NSApp isActive])
++            {
++                autoFullScreenWineRect = [self contentRectForFrameRect:self.wine_fractionalFrame];
++                autoFullScreen = TRUE;
++                [self toggleFullScreen:nil];
++                if (!enteringFullScreen && !([self styleMask] & NSWindowStyleMaskFullScreen))
++                {
++                    autoFullScreen = FALSE;
++                    autoFullScreenSuppressed = TRUE;
++                }
++            }
++        });
++    }
++
++    /* metalrun: macOS puede dar al Space un marco mas chico que la pantalla (debajo de la camara
++       en los Mac con notch). La app pidio la pantalla entera y, si se le informa el marco del
++       Space, la vuelve a pedir tras cada cambio de tamano: un bucle sin fin en el que la imagen
++       se estira y se corta. Por eso la app conserva el marco que pidio (autoFullScreenWineRect),
++       sus vistas se escalan al Space y el raton se convierte entre los dos marcos. */
++    - (BOOL) autoFullScreenScaled
++    {
++        return autoFullScreen && ([self styleMask] & NSWindowStyleMaskFullScreen) && !NSIsEmptyRect(autoFullScreenWineRect);
++    }
++
++    /* Marcos de la app y del Space en coordenadas de pantalla con el origen arriba (como CGEvent). */
++    - (BOOL) getAutoFullScreenAppRect:(CGRect*)appRect spaceRect:(CGRect*)spaceRect
++    {
++        WineApplicationController* controller = [WineApplicationController sharedController];
++        NSRect app = autoFullScreenWineRect, space = [self contentRectForFrameRect:[self frame]];
++
++        if (![self autoFullScreenScaled] || NSIsEmptyRect(space))
++            return NO;
++        [controller flipRect:&app];
++        [controller flipRect:&space];
++        *appRect = NSRectToCGRect(app);
++        *spaceRect = NSRectToCGRect(space);
++        return YES;
++    }
++
++    - (CGPoint) appPointFromScreenPoint:(CGPoint)point
++    {
++        CGRect app, space;
++
++        if (![self getAutoFullScreenAppRect:&app spaceRect:&space])
++            return point;
++        return CGPointMake(app.origin.x + (point.x - space.origin.x) * app.size.width / space.size.width,
++                           app.origin.y + (point.y - space.origin.y) * app.size.height / space.size.height);
++    }
++
++    - (CGPoint) screenPointFromAppPoint:(CGPoint)point
++    {
++        CGRect app, space;
++
++        if (![self getAutoFullScreenAppRect:&app spaceRect:&space])
++            return point;
++        return CGPointMake(space.origin.x + (point.x - app.origin.x) * space.size.width / app.size.width,
++                           space.origin.y + (point.y - app.origin.y) * space.size.height / app.size.height);
++    }
++
++    /* Marco en pantalla de una vista hija de la vista de contenido, que Wine ubica en el marco
++       de la app. */
++    - (NSRect) displayFrameForWineViewFrame:(NSRect)frame
++    {
++        NSSize size = [[self contentView] bounds].size;
++        CGFloat sx, sy;
++
++        if (![self autoFullScreenScaled] || NSEqualSizes(size, autoFullScreenWineRect.size))
++            return frame;
++        sx = size.width / autoFullScreenWineRect.size.width;
++        sy = size.height / autoFullScreenWineRect.size.height;
++        return NSMakeRect(frame.origin.x * sx, frame.origin.y * sy, frame.size.width * sx, frame.size.height * sy);
++    }
++
++    - (void) layoutAutoFullScreenViews
++    {
++        /* Escalada, la imagen de D3DMetal conserva su proporcion (franjas negras si no coincide). */
++        NSString* gravity = [self autoFullScreenScaled] ? kCAGravityResizeAspect : kCAGravityResize;
++        BOOL changed = FALSE;
++
++        for (NSView* view in [[self contentView] subviews])
++        {
++            WineContentView* wineView = (WineContentView*)view;
++            NSRect frame;
++
++            if (![view isKindOfClass:[WineContentView class]] || ![wineView wine_hasViewFrame])
++                continue;
++            frame = [self displayFrameForWineViewFrame:[wineView wine_viewFrame]];
++            if (!NSEqualRects(frame, [wineView frame]))
++            {
++                [wineView setFrame:frame];
++                [wineView setNeedsDisplay:YES];
++                [wineView wine_setBackingSize:(int[2]){ 0 }];
++                changed = TRUE;
++            }
++            [wineView wine_setMetalContentsGravity:gravity];
++        }
++        if (changed)
++            [self updateForGLSubviews];
+     }
+ 
+     - (void) adjustFullScreenBehavior:(NSWindowCollectionBehavior)behavior
+     {
+         NSUInteger style = [self styleMask];
+ 
+-        if (behavior & NSWindowCollectionBehaviorParticipatesInCycle &&
+-            style & NSWindowStyleMaskResizable && !(style & NSWindowStyleMaskUtilityWindow) && !maximized &&
+-            !(self.parentWindow || self.latentParentWindow))
++        if ((behavior & NSWindowCollectionBehaviorParticipatesInCycle &&
++             style & NSWindowStyleMaskResizable && !(style & NSWindowStyleMaskUtilityWindow) && !maximized &&
++             !(self.parentWindow || self.latentParentWindow)) ||
++            [self autoFullScreenEligible:behavior])
+         {
+             behavior |= NSWindowCollectionBehaviorFullScreenPrimary;
+             behavior &= ~NSWindowCollectionBehaviorFullScreenAuxiliary;
++            /* La app la volvio una ventana normal (p. ej. modo ventana): salir del Space. */
++            if (autoFullScreen && (style & NSWindowStyleMaskFullScreen) && ![self autoFullScreenEligible:behavior])
++                [self exitAutoFullScreen];
+         }
+         else
+         {
+             behavior &= ~NSWindowCollectionBehaviorFullScreenPrimary;
+             behavior |= NSWindowCollectionBehaviorFullScreenAuxiliary;
+-            if (style & NSWindowStyleMaskFullScreen)
++            autoFullScreen = FALSE;
++            if ((style & NSWindowStyleMaskFullScreen) && !exitingFullScreen)
+                 [super toggleFullScreen:nil];
+         }
+ 
+@@ -1228,6 +1429,7 @@
+         resizable = wf->resizable;
+         [self adjustFeaturesForState];
+         [self setHasShadow:wf->shadow];
++        [self updateAutoFullScreen];
+     }
+ 
+     // Indicates if the window would be visible if the app were not hidden.
+@@ -1407,6 +1609,7 @@
+                 [NSApp addWindowsItem:self title:[self title] filename:NO];
+         }
+         [self adjustFullScreenBehavior:behavior];
++        [self updateAutoFullScreen];
+     }
+ 
+     - (BOOL) addChildWineWindow:(WineWindow*)child assumeVisible:(BOOL)assumeVisible
+@@ -1913,7 +2116,8 @@
+     - (void) updateFullscreen
+     {
+         NSRect contentRect = [self contentRectForFrameRect:self.wine_fractionalFrame];
+-        BOOL nowFullscreen = !([self styleMask] & NSWindowStyleMaskFullScreen) && screen_covered_by_rect(contentRect, [NSScreen screens]);
++        BOOL nowFullscreen = !([self styleMask] & NSWindowStyleMaskFullScreen) && screen_covered_by_rect(contentRect, [NSScreen screens]) &&
++                             ![self autoFullScreenEligible:[self collectionBehavior]];
+ 
+         if (nowFullscreen != fullscreen)
+         {
+@@ -1925,6 +2129,8 @@
+ 
+             [controller adjustWindowLevels];
+         }
++
++        [self updateAutoFullScreen];
+     }
+ 
+     - (void) setFrameAndWineFrame:(NSRect)frame
+@@ -1964,6 +2170,28 @@
+            in the queue. */
+         [queue discardEventsMatchingMask:event_mask_for_type(WINDOW_FRAME_CHANGED)
+                                forWindow:self];
++
++        if (autoFullScreen && ([self styleMask] & NSWindowStyleMaskFullScreen) && !exitingFullScreen &&
++            !NSIsEmptyRect(contentRect))
++        {
++            NSRect spaceRect = [self contentRectForFrameRect:[self frame]];
++
++            if (NSContainsRect(contentRect, spaceRect) || screen_covered_by_rect(contentRect, [NSScreen screens]))
++            {
++                /* Sigue en pantalla completa: la app conserva el marco que pidio y el Space la
++                   muestra escalada (ver autoFullScreenScaled). */
++                autoFullScreenWineRect = contentRect;
++                [self layoutAutoFullScreenViews];
++                return;
++            }
++
++            /* La app ya no cubre la pantalla (p. ej. paso a modo ventana): salir del Space y luego
++               tomar el marco pedido. */
++            nonFullscreenFrame = [[self class] frameRectForContentRect:contentRect
++                                                             styleMask:[self styleMask] & ~NSWindowStyleMaskFullScreen];
++            [self exitAutoFullScreen];
++            return;
++        }
+ 
+         if (!NSIsEmptyRect(contentRect))
+         {
+@@ -3106,6 +3334,11 @@
+ 
+     - (void) windowDidFailToEnterFullScreen:(NSWindow*)window
+     {
++        if (autoFullScreen)
++        {
++            autoFullScreen = FALSE;
++            autoFullScreenSuppressed = TRUE;
++        }
+         enteringFullScreen = FALSE;
+         enteredFullScreenTime = 0;
+         if (pendingOrderOut)
+@@ -3172,6 +3405,13 @@
+             [self setContentMaxSize:contentRect.size];
+         }
+ 
++        /* metalrun: en la pantalla completa escalada la app conserva su marco (ver
++           autoFullScreenScaled). */
++        if (native_fullscreen)
++            [self layoutAutoFullScreenViews];
++        if ([self autoFullScreenScaled])
++            frame = [[self class] frameRectForContentRect:autoFullScreenWineRect styleMask:[self styleMask]];
++
+         [self postWindowFrameChanged:frame
+                           fullscreen:([self styleMask] & NSWindowStyleMaskFullScreen) != 0
+                             resizing:[self inLiveResize]
+@@ -3242,7 +3482,25 @@
+     - (void) windowWillExitFullScreen:(NSNotification*)notification
+     {
+         exitingFullScreen = TRUE;
++        if (autoFullScreen)
++        {
++            /* El usuario salio de la pantalla completa (menu Ventana, atajo de teclado): no volver a
++               entrar hasta que la ventana deje de cubrir la pantalla. */
++            autoFullScreen = FALSE;
++            autoFullScreenSuppressed = TRUE;
++        }
+         [self postWindowFrameChanged:nonFullscreenFrame fullscreen:FALSE resizing:FALSE skipSizeMove:FALSE];
++    }
++
++    - (NSApplicationPresentationOptions) window:(NSWindow*)window
++          willUseFullScreenPresentationOptions:(NSApplicationPresentationOptions)proposedOptions
++    {
++        if (!autoFullScreen)
++            return proposedOptions;
++        /* Un juego: el cursor oculto llega a los bordes, asi que la barra de menu y el Dock se
++           mantienen ocultos en vez de aparecer ahi. */
++        return (proposedOptions & ~(NSApplicationPresentationAutoHideDock | NSApplicationPresentationAutoHideMenuBar)) |
++               NSApplicationPresentationHideDock | NSApplicationPresentationHideMenuBar;
+     }
+ 
+     - (void)windowWillMiniaturize:(NSNotification *)notification
+@@ -3831,6 +4089,7 @@
+         NSNotificationCenter* nc = [NSNotificationCenter defaultCenter];
+ 
+         view = [[WineContentView alloc] initWithFrame:NSRectFromCGRect(cgrect_mac_from_win(rect))];
++        [view wine_rememberViewFrame:[view frame]];
+         [view setAutoresizingMask:NSViewNotSizable];
+         [view setHidden:YES];
+ #pragma clang diagnostic push
+@@ -3896,6 +4155,13 @@
+     OnMainThreadAsync(^{
+         NSRect newFrame = NSRectFromCGRect(cgrect_mac_from_win(rect));
+         NSRect oldFrame = [view frame];
++        WineWindow* window = (WineWindow*)[view window];
++
++        /* metalrun: en la pantalla completa escalada la vista se ajusta al Space (ver
++           -[WineWindow autoFullScreenScaled]). */
++        [view wine_rememberViewFrame:newFrame];
++        if ([window isKindOfClass:[WineWindow class]] && [view superview] == [window contentView])
++            newFrame = [window displayFrameForWineViewFrame:newFrame];
+ 
+         if (!NSEqualRects(oldFrame, newFrame))
+         {
+@@ -3961,6 +4227,10 @@
+             [oldWindow updateForGLSubviews];
+             [newWindow updateForGLSubviews];
+         }
++
++        /* metalrun: ver -[WineWindow autoFullScreenScaled]. */
++        if (native_fullscreen && [newWindow isKindOfClass:[WineWindow class]])
++            [newWindow layoutAutoFullScreenViews];
+     });
+ }
+ }
+--- a/dlls/winemac.drv/cocoa_app.m
++++ b/dlls/winemac.drv/cocoa_app.m
+@@ -1308,7 +1308,7 @@
+                 [queue discardEventsMatchingMask:event_mask_for_type(MOUSE_MOVED_RELATIVE) |
+                                                  event_mask_for_type(MOUSE_MOVED_ABSOLUTE)
+                                        forWindow:nil];
+-                [queue resetMouseEventPositions:pos];
++                [queue resetMouseEventPositions:[self appPointFromScreenPoint:pos]];
+             }
+             [eventQueuesLock unlock];
+         }
+@@ -1328,6 +1328,13 @@
+ 
+     - (BOOL) startClippingCursor:(CGRect)rect
+     {
++        /* metalrun (NativeFullscreen): un juego que oculta el cursor y lo encierra en su ventana
++           (camara con el raton) lo deja pegado a los bordes de la pantalla. Se mantiene a 2 puntos
++           de ellos para que no active las esquinas activas ni muestre el Dock; el juego igual solo
++           recibe movimiento relativo ahi, porque el cursor ya esta en el limite del recorte. */
++        if (native_fullscreen && clientWantsCursorHidden && rect.size.width > 64 && rect.size.height > 64)
++            rect = CGRectInset(rect, 2, 2);
++
+         if (!clipCursorHandler) {
+             if (use_confinement_cursor_clipping && [WineConfinementClipCursorHandler isAvailable])
+                 clipCursorHandler = [[WineConfinementClipCursorHandler alloc] init];
+@@ -1439,6 +1446,58 @@
+             event->window_drag_begin.no_activate = [NSEvent wine_commandKeyDown];
+         [window.queue postEvent:event];
+         macdrv_release_event(event);
++    }
++
++    /* metalrun: ventana en pantalla completa nativa escalada en el Space activo y conversion de
++       coordenadas de pantalla (origen arriba) a las de la app y al reves (ver
++       -[WineWindow autoFullScreenScaled]). */
++    - (WineWindow*) autoFullScreenScaledWindow
++    {
++        if (!native_fullscreen)
++            return nil;
++        for (NSWindow* window in [NSApp windows])
++        {
++            if ([window isKindOfClass:[WineWindow class]] && [(WineWindow*)window autoFullScreenScaled] &&
++                [window isOnActiveSpace])
++                return (WineWindow*)window;
++        }
++        return nil;
++    }
++
++    - (CGPoint) appPointFromScreenPoint:(CGPoint)point
++    {
++        WineWindow* window = [self autoFullScreenScaledWindow];
++        CGRect appRect, spaceRect;
++
++        if (window && [window getAutoFullScreenAppRect:&appRect spaceRect:&spaceRect] &&
++            CGRectContainsPoint(spaceRect, point))
++            point = [window appPointFromScreenPoint:point];
++        return point;
++    }
++
++    - (CGPoint) screenPointFromAppPoint:(CGPoint)point
++    {
++        WineWindow* window = [self autoFullScreenScaledWindow];
++        CGRect appRect, spaceRect;
++
++        if (window && [window getAutoFullScreenAppRect:&appRect spaceRect:&spaceRect] &&
++            CGRectContainsPoint(appRect, point))
++            point = [window screenPointFromAppPoint:point];
++        return point;
++    }
++
++    - (CGRect) screenRectFromAppRect:(CGRect)rect
++    {
++        WineWindow* window = [self autoFullScreenScaledWindow];
++        CGRect appRect, spaceRect;
++        CGPoint origin, end;
++
++        if (!window || ![window getAutoFullScreenAppRect:&appRect spaceRect:&spaceRect] ||
++            !CGRectContainsRect(appRect, rect))
++            return rect;
++        origin = [window screenPointFromAppPoint:rect.origin];
++        end = [window screenPointFromAppPoint:CGPointMake(CGRectGetMaxX(rect), CGRectGetMaxY(rect))];
++        return CGRectMake(origin.x, origin.y, end.x - origin.x, end.y - origin.y);
+     }
+ 
+     - (void) handleMouseMove:(NSEvent*)anEvent
+@@ -1543,6 +1602,8 @@
+             {
+                 if (self.clippingCursor)
+                     [clipCursorHandler clipCursorLocation:&point];
++                if ([targetWindow autoFullScreenScaled])
++                    point = [targetWindow appPointFromScreenPoint:point];
+                 point = cgpoint_win_from_mac(point);
+ 
+                 event = macdrv_create_event(MOUSE_MOVED_ABSOLUTE, targetWindow);
+@@ -1688,6 +1749,8 @@
+             {
+                 macdrv_event* event;
+ 
++                if ([window autoFullScreenScaled])
++                    pt = [window appPointFromScreenPoint:pt];
+                 pt = cgpoint_win_from_mac(pt);
+ 
+                 event = macdrv_create_event(MOUSE_BUTTON, window);
+@@ -1771,6 +1834,8 @@
+                 double x, y;
+                 BOOL continuous = FALSE;
+ 
++                if ([window autoFullScreenScaled])
++                    pt = [window appPointFromScreenPoint:pt];
+                 pt = cgpoint_win_from_mac(pt);
+ 
+                 event = macdrv_create_event(MOUSE_SCROLL, window);
+@@ -2444,6 +2509,13 @@
+ 
+         [self updateFullscreenWindows];
+         [self adjustWindowLevels:YES];
++
++        /* metalrun: pantalla completa nativa pendiente porque la app no estaba activa. */
++        for (NSWindow* window in [NSApp windows])
++        {
++            if ([window isKindOfClass:[WineWindow class]])
++                [(WineWindow*)window updateAutoFullScreen];
++        }
+ 
+         if (beenActive)
+             [self unminimizeWindowIfNoneVisible];
+@@ -2802,9 +2874,10 @@
+ int macdrv_get_cursor_position(CGPoint *pos)
+ {
+     OnMainThread(^{
++        WineApplicationController* controller = [WineApplicationController sharedController];
+         NSPoint location = [NSEvent mouseLocation];
+-        location = [[WineApplicationController sharedController] flippedMouseLocation:location];
+-        *pos = cgpoint_win_from_mac(NSPointToCGPoint(location));
++        location = [controller flippedMouseLocation:location];
++        *pos = cgpoint_win_from_mac([controller appPointFromScreenPoint:NSPointToCGPoint(location)]);
+     });
+ 
+     return TRUE;
+@@ -2821,7 +2894,8 @@
+     __block int ret;
+ 
+     OnMainThread(^{
+-        ret = [[WineApplicationController sharedController] setCursorPosition:cgpoint_mac_from_win(pos)];
++        WineApplicationController* controller = [WineApplicationController sharedController];
++        ret = [controller setCursorPosition:[controller screenPointFromAppPoint:cgpoint_mac_from_win(pos)]];
+     });
+ 
+     return ret;
+@@ -2844,7 +2918,7 @@
+         CGRect rect = r;
+ 
+         if (!CGRectIsInfinite(rect))
+-            rect = cgrect_mac_from_win(rect);
++            rect = [controller screenRectFromAppRect:cgrect_mac_from_win(rect)];
+ 
+         if (!CGRectIsInfinite(rect))
+         {

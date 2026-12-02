@@ -4,12 +4,17 @@ GTA V crea `Documents/Rockstar Games/GTA V/settings.xml` en el primer arranque. 
 nodos que YA existen en ese archivo (nunca inventa nodos) y guarda una copia del original.
 
 Criterios:
-- Pantalla completa exclusiva a la resolucion nativa del panel (por defecto). Wine/D3DMetal
-  ofrecen los modos de pixeles reales (p. ej. 2560x1664 en un MacBook Air de 13"); el escritorio
-  de Wine, en cambio, mide en puntos (1470x956) y una ventana a ese tamano se ve con dientes de
-  sierra al escalarse. Al cambiar de modo Wine "captura" la pantalla y macOS restaura el modo
-  original al salir (aunque el juego se cierre de golpe). `--pantalla ventana` usa ventana sin
-  bordes al tamano del escritorio: Wine la sube sobre la barra de menu y el Dock.
+- Pantalla completa a la resolucion nativa del panel (por defecto). D3DMetal ofrece los modos de
+  pixeles reales (p. ej. 2560x1664 en un MacBook Air de 13") pero no cambia el modo de la pantalla:
+  muestra el juego en una ventana del tamano del escritorio, que en una pantalla Retina tiene el
+  doble de pixeles que de puntos. Renderizar a la resolucion nativa evita los dientes de sierra de
+  renderizar al tamano en puntos (p. ej. 1470x956). Ademas tune activa para GTA5.exe la pantalla
+  completa nativa de macOS (ver fullscreen.py): Space propio, sin barra de menu, Dock ni cursor de
+  macOS encima, con los gestos y las demas pantallas funcionando. `--pantalla ventana` usa ventana
+  sin bordes al tamano del escritorio, sin Space propio.
+- En Macs con notch la pantalla completa nativa deja el juego debajo de la camara: tune usa el modo
+  16:10 que macOS ofrece para esa zona (p. ej. 2560x1600 en un MacBook Air de 13") en vez de estirar
+  la imagen.
 - VSync activado: sin el, los fotogramas no van alineados al refresco de la pantalla y hay
   saltos aunque el juego vaya a 60 FPS.
 - `configSource` pasa a SMC_USER: con SMC_AUTO el juego puede volver a autodetectar (con D3DMetal
@@ -25,11 +30,11 @@ import re
 import shutil
 import subprocess
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from metalrun import cache, steam
+from metalrun import cache, fullscreen, steam
 
 SETTINGS_REL = Path("Documents") / "Rockstar Games" / "GTA V" / "settings.xml"
 BACKUP_SUFFIX = ".metalrun-original"
@@ -136,6 +141,7 @@ class Display:
     native: Size  # pixeles reales del panel (p. ej. 2560x1664)
     desktop: Size  # escritorio en puntos, lo que ve Wine sin modo Retina (p. ej. 1470x956)
     refresh: int
+    notch: bool = False  # franja de la camara arriba: la pantalla completa nativa queda debajo
 
 
 def _size(text: str) -> Optional[Size]:
@@ -163,9 +169,30 @@ def parse_display(profiler_json: str) -> Optional[Display]:
     return None
 
 
+# Margen superior seguro de la pantalla principal (la de la barra de menu), en puntos: > 0 con notch.
+NOTCH_SCRIPT = 'ObjC.import("AppKit"); $.NSScreen.screens.objectAtIndex(0).safeAreaInsets.top'
+
+
+def has_notch() -> bool:
+    try:
+        res = subprocess.run(
+            ["osascript", "-l", "JavaScript", "-e", NOTCH_SCRIPT], capture_output=True, text=True, timeout=15
+        )
+        return res.returncode == 0 and float(res.stdout.strip() or 0) > 0
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
 def current_display() -> Optional[Display]:
     res = subprocess.run(["system_profiler", "-json", "SPDisplaysDataType"], capture_output=True, text=True)
-    return parse_display(res.stdout) if res.returncode == 0 else None
+    display = parse_display(res.stdout) if res.returncode == 0 else None
+    return replace(display, notch=has_notch()) if display else None
+
+
+def below_notch(size: Size) -> Size:
+    """Modo 16:10 al ancho completo, el que macOS ofrece debajo del notch (2560x1664 -> 2560x1600)."""
+    w, h = size
+    return (w, min(h, w * 10 // 16))
 
 
 def video_settings(display: Optional[Display], pantalla: str, resolution: str) -> Dict[Setting, str]:
@@ -181,6 +208,8 @@ def video_settings(display: Optional[Display], pantalla: str, resolution: str) -
     else:
         # Sin bordes, GTA usa el tamano del escritorio; en completa "escritorio" = modo en puntos.
         w, h = display.desktop
+    if pantalla == PANTALLA_COMPLETA and display.notch:
+        w, h = below_notch((w, h))
     out[(v, "ScreenWidth")] = str(w)
     out[(v, "ScreenHeight")] = str(h)
     out[(v, "RefreshRate")] = str(display.refresh)
@@ -247,6 +276,9 @@ def tune(preset_name: str = DEFAULT_PRESET, pantalla: str = PANTALLA_COMPLETA, d
     display = current_display()
     if display is None:
         print("⚠️  No se pudo leer la pantalla: se deja la resolucion actual")
+    elif display.notch and fullscreen.engine_supports() is False:
+        # Sin el parche, la "pantalla completa" cubre tambien la franja del notch.
+        display = replace(display, notch=False)
     try:
         new_xml, changes, missing = apply_preset(
             path.read_text(encoding="utf-8-sig"), settings_for(preset_name, pantalla, display)
@@ -260,11 +292,13 @@ def tune(preset_name: str = DEFAULT_PRESET, pantalla: str = PANTALLA_COMPLETA, d
         print(f"  {c}")
     if missing:
         print(f"ℹ️  No existen en este archivo (se omiten): {', '.join(missing)}")
-    if not changes:
-        print("✅ Ya tenia estos ajustes; nada que cambiar")
-        return 0
     if dry_run:
         print("(--dry-run: no se escribio nada)")
+        return 0
+    if not fullscreen.ensure(native=pantalla == PANTALLA_COMPLETA):
+        return 1
+    if not changes:
+        print("✅ Ya tenia estos ajustes; nada que cambiar")
         return 0
     backup = path.with_name(path.name + BACKUP_SUFFIX)
     if not backup.exists():

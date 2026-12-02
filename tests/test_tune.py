@@ -88,6 +88,22 @@ class VideoTest(unittest.TestCase):
         self.assertEqual(v[("video", "Windowed")], "2")
         self.assertEqual((v[("video", "ScreenWidth")], v[("video", "ScreenHeight")]), ("1470", "956"))
 
+    def test_fullscreen_below_notch(self):
+        notch = tune.Display(native=(2560, 1664), desktop=(1280, 832), refresh=60, notch=True)
+        v = tune.video_settings(notch, tune.PANTALLA_COMPLETA, "nativa")
+        self.assertEqual((v[("video", "ScreenWidth")], v[("video", "ScreenHeight")]), ("2560", "1600"))
+        v = tune.video_settings(notch, tune.PANTALLA_COMPLETA, "escritorio")
+        self.assertEqual((v[("video", "ScreenWidth")], v[("video", "ScreenHeight")]), ("1280", "800"))
+        # Sin bordes no hay Space propio: la ventana cubre tambien la franja del notch.
+        v = tune.video_settings(notch, tune.PANTALLA_VENTANA, "nativa")
+        self.assertEqual((v[("video", "ScreenWidth")], v[("video", "ScreenHeight")]), ("1280", "832"))
+
+    def test_below_notch_other_macbooks(self):
+        self.assertEqual(tune.below_notch((3024, 1964)), (3024, 1890))  # MacBook Pro 14"
+        self.assertEqual(tune.below_notch((3456, 2234)), (3456, 2160))  # MacBook Pro 16"
+        self.assertEqual(tune.below_notch((2880, 1864)), (2880, 1800))  # MacBook Air 15"
+        self.assertEqual(tune.below_notch((1920, 1080)), (1920, 1080))  # 16:9, nada que recortar
+
     def test_unknown_display_keeps_resolution(self):
         v = tune.video_settings(None, tune.PANTALLA_COMPLETA, "nativa")
         self.assertNotIn(("video", "ScreenWidth"), v)

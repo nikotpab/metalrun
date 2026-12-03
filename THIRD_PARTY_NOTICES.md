@@ -12,7 +12,7 @@ stays under its own license.
 | llvm-mingw | Martin Storsjö and contributors | Apache-2.0 with LLVM exception | Toolchain downloaded from GitHub by `engine build` to compile Wine's Windows modules |
 | Game Porting Toolkit / D3DMetal | Apple Inc. | Apple's license for the Game Porting Toolkit | You download the dmg with your Apple ID; `engine update-d3dmetal` copies D3DMetal from it into the engine on your Mac. Never redistributed |
 | `game-porting-toolkit` Homebrew cask | Gcenx and contributors | Its own license and those of the libraries it ships | Provides x86_64 libraries (gnutls, freetype, ...) and MoltenVK (Apache-2.0) used to build and run the engine on your Mac |
-| Homebrew packages (bison, flex, gnutls, nettle, freetype, mingw-w64) | Their respective projects | Their respective licenses | Build-time tools and headers |
+| Homebrew packages (bison, flex, gnutls, nettle, freetype, mingw-w64, osslsigncode) | Their respective projects | Their respective licenses | Build-time tools and headers; osslsigncode verifies the signature of Steam's installer |
 | Steam client for Windows | Valve Corporation | Steam Subscriber Agreement | `init` downloads Valve's official installer from Valve's CDN |
 | Grand Theft Auto V and the Rockstar Games Launcher | Rockstar Games / Take-Two Interactive | Their EULAs | Installed by you through Steam. metalrun never modifies the game files |
 

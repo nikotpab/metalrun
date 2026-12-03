@@ -34,8 +34,27 @@ GPTK_LIB="/Applications/Game Porting Toolkit.app/Contents/Resources/wine/lib"
 CO_TGZ=$B/dl/crossover/crossover-sources-$CROSSOVER_VERSION.tar.gz
 LM_NAME=llvm-mingw-$LLVM_MINGW_VERSION-ucrt-macos-universal
 LM_TXZ=$B/dl/llvm-mingw/$LM_NAME.tar.xz
+# SHA-256 of the pinned downloads, checked before extracting them. If you change a version, set the
+# matching hash too (CO_SHA256 / LM_SHA256): with the default ones the build stops.
+# - llvm-mingw: the same digest GitHub publishes for the release asset.
+# - CodeWeavers publishes no checksums or signatures for its source tarballs: this is the hash of
+#   the tarball metalrun was developed and tested with (trust on first use).
+CO_SHA256=${CO_SHA256:-ac99c8ca4b3848f3e81784135f023df266b61c2345726ea55a50b3e030dd6872}
+LM_SHA256=${LM_SHA256:-98d340bbb8d46b09ad6886ffba88bd9d5415e131c316de48e6bd7647377446aa}
 
 step() { [[ $STEP == all || $STEP == $1 ]]; }
+
+# Stops the build if a download doesn't have the expected SHA-256 (corrupted or tampered with).
+check_sha256() {
+  local actual=$(shasum -a 256 "$1" | cut -d' ' -f1)
+  if [[ $actual != "$2" ]]; then
+    echo "SHA-256 mismatch for ${1:t}:" >&2
+    echo "  expected $2" >&2
+    echo "  got      $actual" >&2
+    echo "Delete the file to download it again. For another version, set CO_SHA256 or LM_SHA256." >&2
+    exit 1
+  fi
+}
 
 if step download; then
   mkdir -p $B/dl/crossover $B/dl/llvm-mingw $B/src $B/tools
@@ -43,6 +62,8 @@ if step download; then
     "https://media.codeweavers.com/pub/crossover/source/crossover-sources-$CROSSOVER_VERSION.tar.gz"
   [[ -f $LM_TXZ ]] || curl -fL --proto '=https' -o $LM_TXZ \
     "https://github.com/mstorsjo/llvm-mingw/releases/download/$LLVM_MINGW_VERSION/$LM_NAME.tar.xz"
+  check_sha256 $CO_TGZ $CO_SHA256
+  check_sha256 $LM_TXZ $LM_SHA256
   [[ -d $SRC ]] || tar -xzf $CO_TGZ -C $B/src
   [[ -d $B/tools/$LM_NAME ]] || tar -xJf $LM_TXZ -C $B/tools
 fi

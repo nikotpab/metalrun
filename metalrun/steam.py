@@ -77,7 +77,7 @@ def prefix() -> Optional[Path]:
 
 def init() -> int:
     if not engine.wine_bin().exists():
-        print("❌ Engine not installed. Build it with: metalrun engine build")
+        print("Error: Engine not installed. Build it with: metalrun engine build")
         return 1
     pfx = prefix()
     if pfx is None:
@@ -86,21 +86,21 @@ def init() -> int:
         print(f"Creating prefix in {pfx}...")
     wine.ensure_prefix(pfx)
     if is_installed(pfx):
-        print(f"✅ Steam is already installed in {steam_dir(pfx)}")
+        print(f"Steam is already installed in {steam_dir(pfx)}")
         return 0
     print("Downloading the official Steam installer...")
     try:
         setup = download_setup(config.config_dir() / "downloads" / "SteamSetup.exe")
     except (OSError, RuntimeError) as e:
-        print(f"❌ {e}")
+        print(f"Error: {e}")
         return 1
     print("Installing Steam (silent)...")
     res = wine.run(pfx, [str(setup), "/S"], timeout=300)
     wine.wineserver_wait(pfx)
     if res.returncode != 0 or not is_installed(pfx):
-        print(f"❌ The installer exited with code {res.returncode} and Steam was not installed")
+        print(f"Error: The installer exited with code {res.returncode} and Steam was not installed")
         return 1
-    print(f"✅ Steam installed in {steam_dir(pfx)}")
+    print(f"Steam installed in {steam_dir(pfx)}")
     print("   Next: metalrun steam   (opens Steam to sign in and install the game)")
     return 0
 
@@ -169,7 +169,7 @@ def launch(
     if pfx is None:
         return 1
     if not is_installed(pfx):
-        print("❌ Steam is not installed. Run: metalrun init")
+        print("Error: Steam is not installed. Run: metalrun init")
         return 1
     starting = not is_running()
     _rotate_logs()
@@ -188,7 +188,7 @@ def launch(
     if starting:
         # Only the first steam.exe sets the environment; later ones just forward commands.
         save_session({**(extra_env or {}), "WINEMSYNC": env["WINEMSYNC"]})
-    print(f"✅ Steam is starting. Log: {log}")
+    print(f"Steam is starting. Log: {log}")
     return 0
 
 
@@ -216,8 +216,8 @@ def stop(timeout: int = 60) -> int:
         except subprocess.TimeoutExpired:
             pass  # forced below if the processes don't exit
     if not wine.wineserver_wait(pfx, timeout=timeout):
-        print(f"⚠️  Steam didn't exit within {timeout} s: forcing it to close")
+        print(f"Warning: Steam didn't exit within {timeout} s: forcing it to close")
         wine.wineserver_kill(pfx)
     clear_session()
-    print("✅ Steam and the Wine processes of the steam prefix stopped")
+    print("Steam and the Wine processes of the steam prefix stopped")
     return 0

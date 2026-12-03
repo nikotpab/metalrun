@@ -67,14 +67,14 @@ def ensure(native: Optional[bool] = None, prefix: Optional[Path] = None, quiet: 
         native = True if current is None else current
     written = registry.apply(prefix, entries(native))
     if written is None:
-        print("❌ Could not write the fullscreen option to the registry")
+        print("Error: Could not write the fullscreen option to the registry")
         return False
     if not quiet:
         if native and engine_supports() is False:
-            print("⚠️  Your engine doesn't have native fullscreen: rebuild it with `metalrun engine build`")
+            print("Warning: Your engine doesn't have native fullscreen: rebuild it with `metalrun engine build`")
         if written:
             if native:
-                print("✅ GTA V in macOS native fullscreen (its own Space; gestures and other displays keep working)")
+                print("GTA V in macOS native fullscreen (its own Space; gestures and other displays keep working)")
             else:
-                print("✅ GTA V in a borderless window, without native fullscreen")
+                print("GTA V in a borderless window, without native fullscreen")
     return True

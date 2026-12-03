@@ -249,28 +249,28 @@ def run(
     if acf is None:
         return 1
     if not acf.exists():
-        print(f"❌ App {app} is not installed in Steam. Install it from: metalrun steam")
+        print(f"Error: App {app} is not installed in Steam. Install it from: metalrun steam")
         return 1
     if not is_fully_installed(acf.read_text(errors="replace")):
-        print(f"❌ App {app} hasn't finished installing (or needs an update). Check Steam.")
+        print(f"Error: App {app} hasn't finished installing (or needs an update). Check Steam.")
         return 1
 
     try:
         env = game_env(resolve_fps(profile, fps), avx, metalfx, hud, overlay, perf)
     except ValueError as e:
-        print(f"❌ {e}")
+        print(f"Error: {e}")
         return 1
     # Retina mode (metalrun tune) applies to the whole prefix: if it changed, Steam must restart.
     env[retina.ENV_KEY] = retina.session_value()
 
     for w in power_warnings(_pmset()) + memory_warnings(_memory_pressure()):
-        print(f"⚠️  {w}")
+        print(f"Warning: {w}")
 
     if app == GTA_V_LEGACY:
         if not rockstar.ensure():
-            print("⚠️  Could not prepare the Rockstar Games Launcher; the game may not start")
+            print("Warning: Could not prepare the Rockstar Games Launcher; the game may not start")
         if not fullscreen.ensure():
-            print("⚠️  Could not enable native fullscreen; the game will still run")
+            print("Warning: Could not enable native fullscreen; the game will still run")
 
     args = launch_args(app, offline)
     if steam.is_running():
@@ -283,10 +283,10 @@ def run(
             print(f"Launching app {app} in the running Steam...")
             return steam.launch(args, extra_env=env)
         if cache.is_exe_running(cache.GTA_EXE, subprocess.run(["ps", "-axo", "command"], capture_output=True, text=True).stdout):
-            print("❌ GTA V is already running: close it before changing options (restarting Steam would close it).")
+            print("Error: GTA V is already running: close it before changing options (restarting Steam would close it).")
             return 1
         if not restart:
-            print("⚠️  Steam is already open with different options (the game inherits Steam's):")
+            print("Warning: Steam is already open with different options (the game inherits Steam's):")
             for d in diffs:
                 print(f"   - {d}")
             print("   Use --restart to restart it (downloads in progress pause and Steam resumes them).")

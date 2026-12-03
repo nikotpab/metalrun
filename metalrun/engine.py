@@ -237,7 +237,7 @@ def _detach(mp: Path, attempts: int = 5, delay: float = 1.0) -> None:
         if not mp.exists():
             return
         time.sleep(delay)
-    print(f"⚠️  Could not eject {mp}. Eject it manually from the Finder.")
+    print(f"Warning: Could not eject {mp}. Eject it manually from the Finder.")
 
 
 def _verify() -> Optional[bool]:
@@ -248,7 +248,7 @@ def _verify() -> Optional[bool]:
         result = probe.run_probe(quiet=True)
     except (RuntimeError, OSError, subprocess.SubprocessError) as e:
         # Failure of the engine or the prefix (e.g. wineboot), not of D3DMetal: can't verify.
-        print(f"⚠️  Could not run d3d11probe: {e}")
+        print(f"Warning: Could not run d3d11probe: {e}")
         return None
     if result is None:
         return None
@@ -258,7 +258,7 @@ def _verify() -> Optional[bool]:
 
 def update_d3dmetal(dmg: Optional[str] = None, verify: bool = True) -> int:
     if not wine_bin().exists():
-        print("❌ The engine is not installed. Build it with: metalrun engine build")
+        print("Error: The engine is not installed. Build it with: metalrun engine build")
         return 1
     if dmg:
         dmg_path: Optional[Path] = Path(dmg).expanduser()
@@ -266,7 +266,7 @@ def update_d3dmetal(dmg: Optional[str] = None, verify: bool = True) -> int:
         home = Path.home()
         dmg_path = doctor.find_gptk([home / "Downloads", home / "Desktop"])
     if not dmg_path or not dmg_path.exists():
-        print("❌ The Game Porting Toolkit dmg was not found. Use --dmg PATH.")
+        print("Error: The Game Porting Toolkit dmg was not found. Use --dmg PATH.")
         return 1
 
     lib = wine_lib()
@@ -294,12 +294,12 @@ def update_d3dmetal(dmg: Optional[str] = None, verify: bool = True) -> int:
         overlay(redist, lib)
         _resign()
     except (RuntimeError, subprocess.CalledProcessError, OSError) as e:
-        print(f"❌ {e}")
+        print(f"Error: {e}")
         if pending.exists():
             restore_snapshot(lib, pending)
             _resign()
             shutil.rmtree(pending)
-            print(f"↩️  Rolled back to D3DMetal {before}")
+            print(f"Rolled back to D3DMetal {before}")
         return 1
     finally:
         for mp in reversed(mounts):
@@ -311,8 +311,8 @@ def update_d3dmetal(dmg: Optional[str] = None, verify: bool = True) -> int:
         _resign()
         shutil.rmtree(pending)
         print(
-            f"↩️  D3DMetal {new} failed the DirectX 11 test with this Wine; rolled back to {before}.\n"
-            "    That D3DMetal version probably needs a newer Wine than the cask's."
+            f"Error: D3DMetal {new} failed the DirectX 11 test with this Wine; rolled back to {before}.\n"
+            "       That D3DMetal version probably needs a newer Wine than the cask's."
         )
         return 1
 
@@ -323,8 +323,8 @@ def update_d3dmetal(dmg: Optional[str] = None, verify: bool = True) -> int:
     else:
         pending.rename(original)
     if ok is None:
-        print("⚠️  Could not verify with d3d11probe (mingw-w64 or storage missing). Run: metalrun engine probe")
-    print(f"✅ D3DMetal {new} installed. Original saved in {original}")
+        print("Warning: Could not verify with d3d11probe (mingw-w64 or storage missing). Run: metalrun engine probe")
+    print(f"D3DMetal {new} installed. Original saved in {original}")
     return 0
 
 
@@ -332,18 +332,18 @@ def restore() -> int:
     lib = wine_lib()
     original = backup_root() / ORIGINAL
     if not (original / MANIFEST).exists():
-        print("ℹ️  There is no copy of the original: the engine is already as it was installed")
+        print("There is no copy of the original: the engine is already as it was installed")
         return 0
     restore_snapshot(lib, original)
     _resign()
-    print(f"✅ Restored the original D3DMetal {read_d3dmetal_version(lib / 'external')}")
+    print(f"Restored the original D3DMetal {read_d3dmetal_version(lib / 'external')}")
     return 0
 
 
 def status() -> int:
     wb = wine_bin()
     if not wb.exists():
-        print("❌ Engine not installed. Build it with: metalrun engine build")
+        print("Error: Engine not installed. Build it with: metalrun engine build")
         return 1
     eng = current()
     env = dict(os.environ, **eng.env())
@@ -380,10 +380,10 @@ def build(work_dir: Optional[str], version: str = DEFAULT_CROSSOVER_VERSION, ste
             return 1
         work = root / "build"
     if " " in str(work):
-        print(f"❌ The work folder can't contain spaces (autoconf): {work}")
+        print(f"Error: The work folder can't contain spaces (autoconf): {work}")
         return 1
     if not gptk_engine().lib.exists():
-        print(f"❌ The GPTK cask is required (it provides the x86_64 libraries): brew install --cask {CASK}")
+        print(f"Error: The GPTK cask is required (it provides the x86_64 libraries): brew install --cask {CASK}")
         return 1
     print(f"Building CrossOver Wine {version} in {work} (step: {step}). It may take more than an hour...")
     res = subprocess.run(
@@ -391,10 +391,10 @@ def build(work_dir: Optional[str], version: str = DEFAULT_CROSSOVER_VERSION, ste
         env=dict(os.environ, CROSSOVER_VERSION=version),
     )
     if res.returncode != 0:
-        print(f"❌ The build failed (code {res.returncode}). Check the output above.")
+        print(f"Error: The build failed (code {res.returncode}). Check the output above.")
         return 1
     if step not in ("all", "install"):
-        print(f"✅ Step '{step}' finished")
+        print(f"Step '{step}' finished")
         return 0
     dest = crossover_engine_dir(version)
     if dest.exists():
@@ -402,7 +402,7 @@ def build(work_dir: Optional[str], version: str = DEFAULT_CROSSOVER_VERSION, ste
     dest.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(["ditto", str(work / "install"), str(dest)], check=True)
     use(KIND_CROSSOVER, version)
-    print(f"✅ CrossOver Wine {version} installed in {dest}")
+    print(f"CrossOver Wine {version} installed in {dest}")
     print("   Next: metalrun engine update-d3dmetal   (installs D3DMetal from your GPTK)")
     return 0
 
@@ -414,12 +414,12 @@ def use(kind: str, version: str = DEFAULT_CROSSOVER_VERSION) -> int:
     elif kind == KIND_CROSSOVER:
         dest = crossover_engine_dir(version)
         if not (dest / "bin").exists():
-            print(f"❌ {dest} doesn't exist. Build it with: metalrun engine build")
+            print(f"Error: {dest} doesn't exist. Build it with: metalrun engine build")
             return 1
         cfg["engine"] = {"kind": KIND_CROSSOVER, "root": str(dest), "version": version}
     else:
-        print(f"❌ Unknown engine: {kind}")
+        print(f"Error: Unknown engine: {kind}")
         return 1
     config.save(cfg)
-    print(f"✅ Active engine: {kind}")
+    print(f"Active engine: {kind}")
     return 0

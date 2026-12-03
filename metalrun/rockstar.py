@@ -116,10 +116,10 @@ def ensure(prefix: Optional[Path] = None, quiet: bool = False) -> bool:
     changed = _install_dlls(prefix)
     written = registry.apply(prefix, REGISTRY)
     if written is None:
-        print("❌ Could not write the registry for the Rockstar Games Launcher")
+        print("Error: Could not write the registry for the Rockstar Games Launcher")
         return False
     if (changed or written) and not quiet:
-        print("✅ Rockstar Games Launcher: Wine's Direct3D for the launcher (the game stays on D3DMetal)")
+        print("Rockstar Games Launcher: Wine's Direct3D for the launcher (the game stays on D3DMetal)")
     return True
 
 
@@ -135,7 +135,7 @@ def undo(prefix: Optional[Path] = None) -> int:
     lines = ["REGEDIT4", "", "[-HKEY_CURRENT_USER\\" + APP_KEY + "]", "", "[HKEY_CURRENT_USER\\" + GLOBAL_KEY + "]"]
     lines += [f'"{n}"=-' for n in WINE_D3D_DLLS]
     ok = registry.import_text(prefix, "\n".join(lines) + "\n")
-    print("✅ Rockstar Games Launcher fix undone" if ok else "❌ regedit failed")
+    print("Rockstar Games Launcher fix undone" if ok else "Error: regedit failed")
     return 0 if ok else 1
 
 
@@ -143,6 +143,6 @@ def cmd(undo_fix: bool = False) -> int:
     if undo_fix:
         return undo()
     if not needed():
-        print("ℹ️  The engine doesn't have D3DMetal installed: the launcher doesn't need the fix")
+        print("The engine doesn't have D3DMetal installed: the launcher doesn't need the fix")
         return 0
     return 0 if ensure() else 1

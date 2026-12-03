@@ -294,22 +294,22 @@ def tune(
     preset_name: str = DEFAULT_PRESET, mode: str = MODE_FULLSCREEN, dry_run: bool = False, retina_mode: bool = True
 ) -> int:
     if preset_name not in PRESETS:
-        print(f"❌ Unknown preset: {preset_name} (choices: {', '.join(PRESETS)})")
+        print(f"Error: Unknown preset: {preset_name} (choices: {', '.join(PRESETS)})")
         return 1
     if mode not in MODES:
-        print(f"❌ Unknown mode: {mode} (choices: {', '.join(MODES)})")
+        print(f"Error: Unknown mode: {mode} (choices: {', '.join(MODES)})")
         return 1
     path = find_settings()
     if path is None:
-        print("❌ GTA V's settings.xml doesn't exist yet: launch the game once (metalrun run) and close it.")
+        print("Error: GTA V's settings.xml doesn't exist yet: launch the game once (metalrun run) and close it.")
         return 1
     ps = subprocess.run(["ps", "-axo", "command"], capture_output=True, text=True).stdout
     if cache.is_exe_running(cache.GTA_EXE, ps):
-        print("❌ GTA V is running: close it first (the game rewrites settings.xml when it exits).")
+        print("Error: GTA V is running: close it first (the game rewrites settings.xml when it exits).")
         return 1
     display = current_display()
     if display is None:
-        print("⚠️  Could not read the display: keeping the current resolution")
+        print("Warning: Could not read the display: keeping the current resolution")
     elif display.notch and not retina_mode and fullscreen.engine_supports() is False:
         # Without the patch, "fullscreen" also covers the notch strip.
         display = replace(display, notch=False)
@@ -318,7 +318,7 @@ def tune(
             path.read_text(encoding="utf-8-sig"), settings_for(preset_name, mode, display, retina_mode)
         )
     except ET.ParseError as e:
-        print(f"❌ settings.xml is not valid XML ({e}). Delete it and launch the game to regenerate it.")
+        print(f"Error: settings.xml is not valid XML ({e}). Delete it and launch the game to regenerate it.")
         return 1
     print(f"settings.xml: {path}")
     print(
@@ -328,7 +328,7 @@ def tune(
     for c in changes:
         print(f"  {c}")
     if missing:
-        print(f"ℹ️  Not present in this file (skipped): {', '.join(missing)}")
+        print(f"Not present in this file (skipped): {', '.join(missing)}")
     if dry_run:
         print("(--dry-run: nothing was written)")
         return 0
@@ -337,27 +337,27 @@ def tune(
     if not _ensure_retina(retina_mode):
         return 1
     if not changes:
-        print("✅ Already had these settings; nothing to change")
+        print("Already had these settings; nothing to change")
         return 0
     backup = path.with_name(path.name + BACKUP_SUFFIX)
     if not backup.exists():
         shutil.copy2(path, backup)
     path.write_text(new_xml, encoding="utf-8")
-    print(f"✅ Preset '{preset_name}' applied ({len(changes)} changes). Original in {backup.name}")
+    print(f"Preset '{preset_name}' applied ({len(changes)} changes). Original in {backup.name}")
     return 0
 
 
 def _ensure_retina(on: bool) -> bool:
     changed = retina.ensure(on)
     if changed is None:
-        print("❌ Could not write Retina mode to the Wine registry")
+        print("Error: Could not write Retina mode to the Wine registry")
         return False
     if changed:
-        print("✅ " + ("Retina mode on: Windows sees the real pixels of the display" if on else "Retina mode off"))
+        print("Retina mode on: Windows sees the real pixels of the display" if on else "Retina mode off")
         if on:
-            print("ℹ️  With Retina the mouse may feel faster in game: adjust the sensitivity in Settings > Mouse")
+            print("With Retina the mouse may feel faster in game: adjust the sensitivity in Settings > Mouse")
         if steam.is_running():
-            print("ℹ️  Steam has to restart to pick it up: metalrun run --restart (the shortcut app does it)")
+            print("Steam has to restart to pick it up: metalrun run --restart (the shortcut app does it)")
     return True
 
 
@@ -365,8 +365,8 @@ def restore() -> int:
     path = find_settings()
     backup = path.with_name(path.name + BACKUP_SUFFIX) if path else None
     if not backup or not backup.exists():
-        print("ℹ️  There is no copy of the original settings.xml")
+        print("There is no copy of the original settings.xml")
         return 0
     shutil.copy2(backup, path)
-    print("✅ Original settings.xml restored")
+    print("Original settings.xml restored")
     return 0

@@ -217,9 +217,11 @@ are licensed like Wine, under LGPL-2.1-or-later.
 
 | Patch | Problem on macOS |
 |---|---|
+| `dbghelp-dwarf-division-by-zero` | Steam's crash reporter divided by zero while reading the debug info of Wine's own DLLs and froze; the game, waiting for it, hung forever when you quit |
 | `kernelbase-cef-in-process-gpu` | Steam's UI is black and the Rockstar Games Launcher window is invisible: CEF's GPU process composites into another process's window |
 | `kernelbase-hide-auto-debugger` | When Steam's crash reporter crashes (GTA V triggers a Steam assertion at startup), Wine's debugger console came to the front and took the game out of fullscreen |
 | `ntdll-querydirectoryobject-boolean-macos` | `GetLogicalDrives` looped forever (Steam's Storage page, the launcher stuck on its logo): Apple's clang reads a BOOLEAN argument as 32 bits |
+| `ntdll-recvmsg-tos-macos` | macOS labels the TOS byte of received UDP packets differently, so Wine dropped it and Steam's networking code asserted inside the game, starting its crash reporter |
 | `server-udp-connect-port0-macos` | macOS rejects UDP `connect()` to port 0; Steam couldn't find its local IP and never connected |
 | `winemac-d3dmetal-destroy-deadlock` | The game froze on a black screen: a lock-order deadlock between destroying a window and presenting a frame |
 | `winemac-native-fullscreen` | D3DMetal's "fullscreen" is a borderless window over the desktop, and capturing the displays turns the others off and disables gestures. Adds native fullscreen in its own Space, scaled below the notch |
@@ -257,7 +259,8 @@ own sessions with `run --perf` and `perf`.
 |---|---|
 | A game window opened behind other apps | Click it: macOS only lets the app you are using bring windows to the front |
 | `run` says Steam is open with other options | `./metalrun.sh run --restart` (the shortcut app always does this) |
-| The game doesn't launch and Steam logs `AppError_16` | A Steam crash reporter from the previous session is still running. `run` closes it when the game isn't running; otherwise `./metalrun.sh stop` |
+| The game hangs when you quit | Engines built before the `dbghelp` and `ntdll` TOS patches: rebuild it with `./metalrun.sh engine build`. To close a hung game: `./metalrun.sh stop` |
+| The game doesn't launch and Steam logs `AppError_16` | A Steam crash reporter from the previous session is still running (engines built before those patches). `run` closes it when the game isn't running; otherwise `./metalrun.sh stop` |
 | "The Rockstar Games Launcher failed to initialize" | `./metalrun.sh rockstar` (`run` already applies it) |
 | The launcher won't let you sign in | `./metalrun.sh run --offline` (`-scOfflineOnly`: Story Mode without Social Club sign-in) |
 | BattlEye warning | Only GTA Online needs it and it doesn't work under Wine. For Story Mode, turn BattlEye off in the Rockstar Games Launcher settings |

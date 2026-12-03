@@ -10,5 +10,7 @@ First public version.
   user's own Game Porting Toolkit.
 - GTA V Legacy Story Mode at 60 FPS on a MacBook Air M5: macOS native fullscreen (own Space,
   notch-aware), Wine Retina mode with GTA frame scaling, msync.
-- Fixes for Steam's UI and connection, the Rockstar Games Launcher, a black-screen deadlock and
-  Steam's crash reporter stealing focus.
+- Fixes for Steam's UI and connection, the Rockstar Games Launcher, a black-screen deadlock,
+  Steam's crash reporter stealing focus, and the game hanging when you quit (a Steam assertion on
+  macOS plus a crash in Wine's dbghelp).
+- Plain-text CLI output: `[ ok ]`, `[warn]`, `[FAIL]`, `Error:` and `Warning:` instead of emojis.

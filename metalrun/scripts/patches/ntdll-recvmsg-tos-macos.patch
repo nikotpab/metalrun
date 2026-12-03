@@ -1,0 +1,24 @@
+ntdll: return the received TOS byte on macOS.
+
+Steam's networking code (running inside every game, GTA V included) enables IP_RECVTOS on its UDP
+sockets and asserts when WSARecvMsg doesn't return the IP_TOS control message ("No control data
+returned even though we asked for TOS?"). macOS, like the BSDs, labels that control message with
+IP_RECVTOS instead of IP_TOS, so Wine dropped it. Each assertion starts Steam's crash reporter and
+the game waits for it: that's how GTA V hung when it exited.
+
+SPDX-License-Identifier: LGPL-2.1-or-later (the license of the Wine code it modifies)
+
+--- a/dlls/ntdll/unix/socket.c
++++ b/dlls/ntdll/unix/socket.c
+@@ -429,6 +429,11 @@
+ 
+ #if defined(IP_TOS)
+                     case IP_TOS:
++#if defined(__APPLE__) && defined(IP_RECVTOS)
++                    /* metalrun: macOS, like the BSDs, labels the received TOS byte with IP_RECVTOS
++                     * instead of IP_TOS; it was dropped and Steam asserted inside every game. */
++                    case IP_RECVTOS:
++#endif
+                     {
+                         INT tos = *(unsigned char *)CMSG_DATA(cmsg_unix);
+                         ptr = fill_control_message( WS_IPPROTO_IP, WS_IP_TOS, ptr, &ctlsize,

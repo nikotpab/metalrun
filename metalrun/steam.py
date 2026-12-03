@@ -10,7 +10,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
+import shutil
 import subprocess
+import tempfile
 import time
 import urllib.request
 from pathlib import Path
@@ -25,8 +28,11 @@ STEAM_EXE_WIN = STEAM_DIR_WIN + r"\steam.exe"
 # steamwebhelper's GPU process (CEF) crashes on Wine/macOS (c0000005; after 3 restarts Steam turns
 # its UI off). With these official client flags the UI renders in software and is stable.
 DEFAULT_ARGS = ["-cef-disable-gpu", "-cef-disable-sandbox"]
-# Marker Valve's installers must carry (embedded Authenticode certificate).
-VALVE_MARKER = b"Valve Corp."
+# The installer must carry a valid Authenticode signature from this organization (checked with
+# osslsigncode against macOS's root certificates, including the timestamp and revocation).
+VALVE_ORGANIZATION = "Valve Corp."
+OSSLSIGNCODE = "osslsigncode"
+SYSTEM_ROOTS = "/System/Library/Keychains/SystemRootCertificates.keychain"
 
 
 def steam_dir(prefix: Path) -> Path:
@@ -41,13 +47,48 @@ def is_installed(prefix: Path) -> bool:
 
 
 def looks_like_valve_installer(data: bytes) -> Optional[str]:
-    """None if `data` looks like the official installer; otherwise the reason."""
+    """Quick checks before the signature: None if `data` looks like the installer (a Windows
+    executable built with NSIS); otherwise the reason."""
     if not data.startswith(b"MZ"):
         return "not a Windows executable"
     if b"Nullsoft" not in data:
         return "not an NSIS installer"
-    if VALVE_MARKER not in data:
-        return "doesn't carry Valve's certificate"
+    return None
+
+
+def split_dn(dn: str) -> Dict[str, str]:
+    """Attributes of a distinguished name as osslsigncode prints it ("CN=Valve Corp.,O=...")."""
+    attrs: Dict[str, str] = {}
+    for part in re.split(r"(?<!\\),", dn):
+        key, sep, value = part.partition("=")
+        if sep:
+            attrs[key.strip()] = value.strip().replace("\\,", ",")
+    return attrs
+
+
+def signer_subject(verify_output: str) -> Optional[str]:
+    """Subject of the certificate that made the primary signature, from `osslsigncode verify`.
+
+    The first "Subject:" after "Signer's certificate:" is that certificate; the timestamp and chain
+    certificates come later."""
+    m = re.search(r"Signer's certificate:.*?Subject:[ \t]*([^\n]+)", verify_output, re.S)
+    return m.group(1).strip() if m else None
+
+
+def signature_problem(returncode: int, verify_output: str, organization: str = VALVE_ORGANIZATION) -> Optional[str]:
+    """None if osslsigncode verified a signature made by `organization`; otherwise the reason."""
+    if "No signature found" in verify_output:
+        return "it isn't signed"
+    if returncode != 0 or not re.search(r"^Succeeded\s*$", verify_output, re.M):
+        if "MISMATCH" in verify_output:
+            return "it was modified after being signed"
+        return "its Authenticode signature didn't verify"
+    subject = signer_subject(verify_output)
+    if subject is None:
+        return "the signer could not be read"
+    signer = split_dn(subject).get("O")
+    if signer != organization:
+        return f"it is signed by {signer or subject}, not {organization}"
     return None
 
 
@@ -58,6 +99,27 @@ def steam_args(extra: Optional[List[str]] = None, defaults: bool = True) -> List
 # --- Operations ------------------------------------------------------------------
 
 
+def verify_signature(path: Path) -> Optional[str]:
+    """Verifies the Authenticode signature of `path` with osslsigncode against macOS's root
+    certificates: file digest, certificate chain, timestamp and revocation. None if it is a valid
+    signature from Valve; otherwise the reason."""
+    tool = shutil.which(OSSLSIGNCODE)
+    if tool is None:
+        return "osslsigncode is missing to verify its signature (brew install osslsigncode)"
+    roots = subprocess.run(["security", "find-certificate", "-a", "-p", SYSTEM_ROOTS], capture_output=True, text=True)
+    if roots.returncode != 0 or "BEGIN CERTIFICATE" not in roots.stdout:
+        return "macOS's root certificates could not be read"
+    with tempfile.TemporaryDirectory() as tmp:
+        ca = Path(tmp) / "roots.pem"
+        ca.write_text(roots.stdout)
+        cmd = [tool, "verify", "-in", str(path), "-CAfile", str(ca), "-TSA-CAfile", str(ca)]
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        except subprocess.TimeoutExpired:
+            return "the signature check timed out (it downloads revocation lists): try again"
+    return signature_problem(res.returncode, res.stdout + res.stderr)
+
+
 def download_setup(dest: Path, url: str = SETUP_URL) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
     with urllib.request.urlopen(url, timeout=60) as resp:  # noqa: S310 (fixed https URL from Valve)
@@ -65,8 +127,17 @@ def download_setup(dest: Path, url: str = SETUP_URL) -> Path:
     reason = looks_like_valve_installer(data)
     if reason:
         raise RuntimeError(f"SteamSetup.exe download rejected: {reason}")
-    dest.write_bytes(data)
-    print(f"   SteamSetup.exe: {len(data) // 1024} KB, sha256 {hashlib.sha256(data).hexdigest()[:16]}...")
+    partial = dest.with_name(dest.name + ".part")
+    partial.write_bytes(data)
+    reason = verify_signature(partial)
+    if reason:
+        partial.unlink()
+        raise RuntimeError(f"SteamSetup.exe download rejected: {reason}")
+    partial.replace(dest)
+    print(
+        f"   SteamSetup.exe: {len(data) // 1024} KB, signed by {VALVE_ORGANIZATION}, "
+        f"sha256 {hashlib.sha256(data).hexdigest()[:16]}..."
+    )
     return dest
 
 

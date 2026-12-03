@@ -82,6 +82,18 @@ def check_mingw() -> Check:
     )
 
 
+def check_osslsigncode() -> Check:
+    tool = shutil.which("osslsigncode")
+    if tool:
+        return Check("osslsigncode", OK, tool)
+    return Check(
+        "osslsigncode",
+        WARN,
+        "Not found",
+        "Needed by `metalrun init` to verify the signature of Steam's installer: brew install osslsigncode",
+    )
+
+
 def find_gptk(search_dirs: Iterable[Path]) -> Optional[Path]:
     """Returns the most recent GPTK .dmg (by modification date) or None."""
     found: List[Path] = []
@@ -224,7 +236,15 @@ def exit_code(checks: Iterable[Check]) -> int:
 
 
 def run(disk: Optional[str] = None) -> int:
-    checks = [check_apple_silicon(), check_rosetta(), check_clt(), check_homebrew(), check_mingw(), check_gptk()]
+    checks = [
+        check_apple_silicon(),
+        check_rosetta(),
+        check_clt(),
+        check_homebrew(),
+        check_mingw(),
+        check_osslsigncode(),
+        check_gptk(),
+    ]
     checks.extend(check_disks(disk))
 
     print("metalrun doctor - requirements\n")

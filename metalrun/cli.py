@@ -1,9 +1,25 @@
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 from typing import List, Optional
 
-from metalrun import __version__, cache, doctor, engine, perf, probe, rockstar, run, shortcut, status, steam, storage, tune
+from metalrun import (
+    __version__,
+    bench,
+    cache,
+    doctor,
+    engine,
+    perf,
+    probe,
+    rockstar,
+    run,
+    shortcut,
+    status,
+    steam,
+    storage,
+    tune,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -103,6 +119,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_perf = sub.add_parser("perf", help="Summarizes FPS and stutters of the last session launched with run --perf.")
     p_perf.add_argument("--minutes", type=int, default=15, help="Log window to analyze (default 15).")
     p_perf.set_defaults(func=lambda args: perf.report(args.minutes))
+
+    p_bench = sub.add_parser(
+        "bench",
+        help="Frame-time statistics of GTA V's built-in benchmark (average, 1%% low, P95/P99, missed refreshes).",
+        description="Frame-time statistics of GTA V's built-in benchmark.",
+        epilog=bench.HOW_TO,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p_bench.add_argument(
+        "--prepare", action="store_true", help="Makes the next launch run the benchmark (creates commandline.txt)."
+    )
+    p_bench.add_argument(
+        "--dir", type=Path, metavar="PATH", help="Folder with the results (default: the game's Benchmarks folder)."
+    )
+    p_bench.add_argument("--hz", type=float, default=60, help="Refresh rate of the display (default 60).")
+    p_bench.set_defaults(func=lambda args: bench.prepare() if args.prepare else bench.report(args.dir, args.hz))
 
     p_rgl = sub.add_parser(
         "rockstar", help="Fixes the Rockstar Games Launcher for D3DMetal (metalrun run applies it automatically)."

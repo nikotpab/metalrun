@@ -117,11 +117,11 @@ AUTO_DEBUGGER = re.compile(r"^winedbg\s+--auto\b")
 def leftover_crash_reporters(ps_output: str) -> List[int]:
     """PIDs of Steam's crash reporter and of winedbg left hanging.
 
-    At startup GTA V sometimes triggers a Steam assertion: Steam opens its crash reporter, the
-    reporter crashes inside Wine and stays in winedbg's hands (so the game keeps running). Steam
-    counts it as part of the game and, while it exists, refuses to launch it again (AppError_16).
-    They are only closed once the game is closed. `ps_output` is the output of
-    `ps -axo pid,command`.
+    With engines built before the dbghelp and ntdll TOS patches, Steam's networking code asserts
+    inside GTA V: Steam opens its crash reporter, the reporter crashes inside Wine and stays in
+    winedbg's hands. Steam counts it as part of the game and, while it exists, refuses to launch
+    it again (AppError_16). They are only closed once the game is closed. `ps_output` is the output
+    of `ps -axo pid,command`.
     """
     pids = []
     for line in ps_output.splitlines():

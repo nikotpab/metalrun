@@ -40,8 +40,8 @@ def last_download_rate(content_log: str) -> Optional[str]:
 
 
 def _line(ok: Optional[bool], label: str, detail: str) -> None:
-    icon = {True: "✅", False: "❌", None: "ℹ️ "}[ok]
-    print(f"{icon} {label}: {detail}")
+    tag = {True: "[ ok ]", False: "[warn]", None: "[info]"}[ok]
+    print(f"{tag} {label}: {detail}")
 
 
 def _root_without_mounting() -> Optional[Path]:

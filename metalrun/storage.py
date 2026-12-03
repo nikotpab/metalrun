@@ -109,47 +109,47 @@ def attach(bundle: Path) -> Path:
 def create(disk: str, size_gb: int = DEFAULT_SIZE_GB) -> int:
     target = Path(disk).expanduser()
     if not target.exists():
-        print(f"❌ {target} doesn't exist")
+        print(f"Error: {target} doesn't exist")
         return 1
     mount = doctor.mount_point(target)
     fs_type = doctor.diskutil_info(mount).get("FilesystemType", "")
     free = shutil.disk_usage(mount).free
 
     if free < doctor.NEEDED_BYTES:
-        print(f"❌ {mount}: {free / doctor.GIB:.0f} GB free, {doctor.NEEDED_BYTES / doctor.GIB:.0f} GB needed")
+        print(f"Error: {mount}: {free / doctor.GIB:.0f} GB free, {doctor.NEEDED_BYTES / doctor.GIB:.0f} GB needed")
         return 1
 
     if not needs_image(fs_type):
         root = mount / DIR_NAME
         root.mkdir(exist_ok=True)
         config.save({**config.load(), "storage": {"mode": MODE_DIR, "root": str(root)}})
-        print(f"✅ {fs_type}: using the folder {root} (no image needed)")
+        print(f"{fs_type}: using the folder {root} (no image needed)")
         return 0
 
     bundle = mount / BUNDLE_NAME
     if bundle.exists():
-        print(f"ℹ️  {bundle} already exists, reusing it")
+        print(f"{bundle} already exists, reusing it")
     else:
         print(f"Creating an APFS image of up to {size_gb} GB in {bundle} (it grows with use)...")
         res = _hdiutil(create_cmd(bundle, size_gb))
         if res.returncode != 0:
-            print(f"❌ hdiutil create failed: {res.stderr.decode().strip()}")
+            print(f"Error: hdiutil create failed: {res.stderr.decode().strip()}")
             return 1
 
     config.save({**config.load(), "storage": {"mode": MODE_IMAGE, "bundle": str(bundle)}})
     try:
         mp = attach(bundle)
     except RuntimeError as e:
-        print(f"❌ {e}")
+        print(f"Error: {e}")
         return 1
-    print(f"✅ Image ready and mounted at {mp}")
+    print(f"Image ready and mounted at {mp}")
     return 0
 
 
 def _storage_cfg() -> Optional[dict]:
     st = config.load().get("storage")
     if not st:
-        print("❌ No storage configured. Run: metalrun storage create --disk PATH")
+        print("Error: No storage configured. Run: metalrun storage create --disk PATH")
     return st
 
 
@@ -161,13 +161,13 @@ def root() -> Optional[Path]:
     if st["mode"] == MODE_DIR:
         p = Path(st["root"])
         if not p.exists():
-            print(f"❌ {p} doesn't exist. Is the disk connected?")
+            print(f"Error: {p} doesn't exist. Is the disk connected?")
             return None
         return p
     try:
         return attach(Path(st["bundle"]))
     except RuntimeError as e:
-        print(f"❌ {e}")
+        print(f"Error: {e}")
         return None
 
 
@@ -175,7 +175,7 @@ def mount_cmd() -> int:
     r = root()
     if r is None:
         return 1
-    print(f"✅ Mounted at {r}")
+    print(f"Mounted at {r}")
     return 0
 
 
@@ -184,25 +184,25 @@ def unmount(force: bool = False) -> int:
     if not st:
         return 1
     if st["mode"] == MODE_DIR:
-        print("ℹ️  Folder storage: nothing to unmount")
+        print("Folder storage: nothing to unmount")
         return 0
     mp = mounted_at(Path(st["bundle"]))
     if not mp:
-        print("ℹ️  The image is not mounted")
+        print("The image is not mounted")
         return 0
     from metalrun import wine  # late import: wine -> engine -> storage
 
     busy = wine.servers_under(mp)
     if busy and not force:
         # Unmounting while Wine writes to the prefix can leave the registry or downloads half-written.
-        print("❌ Wine is still using the image in: " + ", ".join(busy))
+        print("Error: Wine is still using the image in: " + ", ".join(busy))
         print("   Close it first with: metalrun stop   (or use --force at your own risk)")
         return 1
     res = _hdiutil(detach_cmd(mp, force))
     if res.returncode != 0:
-        print(f"❌ Could not unmount ({res.stderr.decode().strip()}). Close the game/Steam or use --force")
+        print(f"Error: Could not unmount ({res.stderr.decode().strip()}). Close the game/Steam or use --force")
         return 1
-    print(f"✅ Unmounted {mp}. You can eject the disk now.")
+    print(f"Unmounted {mp}. You can eject the disk now.")
     return 0
 
 

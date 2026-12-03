@@ -32,10 +32,10 @@ def build_script(entry: Path, run_args: List[str]) -> str:
 
 def create(name: str = DEFAULT_NAME, run_args: List[str] = (), dest: Path = Path.home() / "Applications") -> int:
     if not ENTRY.exists():
-        print(f"❌ {ENTRY} was not found")
+        print(f"Error: {ENTRY} was not found")
         return 1
     if "/" in name:
-        print("❌ The name can't contain '/'")
+        print("Error: The name can't contain '/'")
         return 1
     dest.mkdir(parents=True, exist_ok=True)
     app = dest / f"{name}.app"
@@ -45,8 +45,8 @@ def create(name: str = DEFAULT_NAME, run_args: List[str] = (), dest: Path = Path
         text=True,
     )
     if res.returncode != 0:
-        print(f"❌ osacompile failed: {res.stderr.strip()}")
+        print(f"Error: osacompile failed: {res.stderr.strip()}")
         return 1
-    print(f"✅ Created {app}")
+    print(f"Created {app}")
     print("   Drag it to the Dock or open it from Spotlight. If something fails, it shows the error in a dialog.")
     return 0

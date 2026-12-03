@@ -54,7 +54,7 @@ def list_cmd() -> int:
     root = cache_root()
     items = entries(root) if root else []
     if not items:
-        print("ℹ️  There is no D3DMetal shader cache yet")
+        print("There is no D3DMetal shader cache yet")
         return 0
     print(f"D3DMetal cache in {root}:")
     for name, size in items:
@@ -65,20 +65,20 @@ def list_cmd() -> int:
 def clear(exe: Optional[str] = GTA_EXE, everything: bool = False) -> int:
     root = cache_root()
     if root is None or not root.is_dir():
-        print("ℹ️  There is no D3DMetal shader cache")
+        print("There is no D3DMetal shader cache")
         return 0
     targets = [p for p in root.iterdir() if p.is_dir()] if everything else [root / exe]
     ps = subprocess.run(["ps", "-axo", "command"], capture_output=True, text=True).stdout
     cleared = 0
     for t in targets:
         if not t.exists():
-            print(f"ℹ️  There is no cache for {t.name}")
+            print(f"There is no cache for {t.name}")
             continue
         if is_exe_running(t.name, ps):
-            print(f"❌ {t.name} is running: close it before deleting its cache")
+            print(f"Error: {t.name} is running: close it before deleting its cache")
             return 1
         size = dir_size(t)
         shutil.rmtree(t)
         cleared += 1
-        print(f"✅ Deleted the cache of {t.name} ({_fmt(size)}). The next session will recompile shaders.")
+        print(f"Deleted the cache of {t.name} ({_fmt(size)}). The next session will recompile shaders.")
     return 0

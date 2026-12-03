@@ -80,7 +80,7 @@ def build(quiet: bool = False) -> Optional[Path]:
     cc = shutil.which(CC)
     if not cc:
         if not quiet:
-            print(f"❌ The {CC} compiler is missing. Install it with: brew install mingw-w64")
+            print(f"Error: The {CC} compiler is missing. Install it with: brew install mingw-w64")
         return None
     exe.parent.mkdir(parents=True, exist_ok=True)
     res = subprocess.run(
@@ -89,7 +89,7 @@ def build(quiet: bool = False) -> Optional[Path]:
         text=True,
     )
     if res.returncode != 0:
-        print(f"❌ d3d11probe didn't compile:\n{res.stderr.strip()}")
+        print(f"Error: d3d11probe didn't compile:\n{res.stderr.strip()}")
         return None
     return exe
 
@@ -98,7 +98,7 @@ def run_probe(quiet: bool = False) -> Optional[ProbeResult]:
     """Runs the test. None if requirements are missing (engine, compiler or storage)."""
     if not engine.wine_bin().exists():
         if not quiet:
-            print("❌ Engine not installed. Build it with: metalrun engine build")
+            print("Error: Engine not installed. Build it with: metalrun engine build")
         return None
     exe = build(quiet)
     if exe is None:
@@ -134,15 +134,15 @@ def run_probe(quiet: bool = False) -> Optional[ProbeResult]:
 def print_result(r: ProbeResult) -> None:
     d = r.data
     if r.ok:
-        print(f"✅ DirectX 11 OK via {r.backend}")
+        print(f"DirectX 11 OK via {r.backend}")
         print(f"   Adapter: {d.get('adapter')} (vendor {d.get('vendor')}), feature level {d.get('feature_level')}")
         print(f"   Pixel read back from the GPU: {d.get('pixel')} (expected ~64,128,191,255)")
         print(f"   {d.get('bench_clears')} clears + readback: {d.get('bench_ms')} ms")
         if r.backend != BACKEND_D3DMETAL:
-            print("⚠️  The backend is not D3DMetal: performance will be much worse.")
+            print("Warning: The backend is not D3DMetal: performance will be much worse.")
     else:
         stage = d.get("stage", "d3d11.dll initialization" if not d else "?")
-        print(f"❌ DirectX 11 failed (code {r.exit_code}, stage: {stage})")
+        print(f"Error: DirectX 11 failed (code {r.exit_code}, stage: {stage})")
         if r.errors:
             print("   " + r.errors.replace("\n", "\n   "))
 

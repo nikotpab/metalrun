@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Iterable, List, Optional
 
 OK, WARN, FAIL = "ok", "warn", "fail"
-ICONS = {OK: "✅", WARN: "⚠️ ", FAIL: "❌"}
+TAGS = {OK: "[ ok ]", WARN: "[warn]", FAIL: "[FAIL]"}
 
 GIB = 1024**3
 # GTA V Legacy ~110 GB + Steam + Wine prefix + room for updates.
@@ -213,9 +213,9 @@ def check_disks(disk: Optional[str]) -> List[Check]:
 
 
 def format_check(c: Check) -> str:
-    line = f"{ICONS[c.status]} {c.name}: {c.detail}"
+    line = f"{TAGS[c.status]} {c.name}: {c.detail}"
     if c.hint and c.status != OK:
-        line += f"\n     -> {c.hint}"
+        line += f"\n       -> {c.hint}"
     return line
 
 

@@ -107,12 +107,12 @@ def _log_show(minutes: int) -> str:
 def report(minutes: int = 15, refresh: int = 60) -> int:
     samples = parse_samples(_log_show(minutes))
     if not samples:
-        print(f"ℹ️  No HUD data in the last {minutes} min. Launch with: metalrun run --perf --restart")
+        print(f"No HUD data in the last {minutes} min. Launch with: metalrun run --perf --restart")
         return 1
     pid, data = max(samples.items(), key=lambda kv: len(kv[1]))
     s = summarize(fps_series(data), refresh)
     if s is None:
-        print("ℹ️  The log only has loading screens: play for a while and check again")
+        print("The log only has loading screens: play for a while and check again")
         return 1
     print(f"Performance (PID {pid}, last {minutes} min, {s.seconds} s playing, {s.loading} s loading)")
     print(f"  Average FPS:    {s.average:5.1f}")
@@ -120,9 +120,9 @@ def report(minutes: int = 15, refresh: int = 60) -> int:
     print(f"  Worst second:   {s.worst:5.1f}")
     print(f"  Seconds with drops (<{refresh * DROP_RATIO:.0f} FPS): {s.drops} ({s.drop_pct:.1f}%)")
     if s.drop_pct < 2:
-        print("✅ Smooth: almost every second at the full refresh rate")
+        print("Smooth: almost every second at the full refresh rate")
     elif s.average >= refresh * DROP_RATIO:
-        print("⚠️  At the cap but with occasional stutters (new shaders, area streaming or low memory)")
+        print("Warning: At the cap but with occasional stutters (new shaders, area streaming or low memory)")
     else:
-        print("⚠️  Below the refresh rate: lower the quality (metalrun tune performance) or the FPS cap")
+        print("Warning: Below the refresh rate: lower the quality (metalrun tune performance) or the FPS cap")
     return 0

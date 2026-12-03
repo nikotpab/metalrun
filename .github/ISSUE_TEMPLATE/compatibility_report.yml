@@ -1,0 +1,56 @@
+name: Compatibility report
+description: Tell us how metalrun runs on your Mac, whether it works or not
+labels: [compatibility]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks! Reports from Macs other than the ones in the README's tested hardware table fill that table.
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope
+      options:
+        - label: GTA V Legacy in Story Mode with my own copy of the game
+          required: true
+        - label: I removed personal information (user names, account names, IP addresses) from what I paste below
+          required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac model, chip and RAM
+      placeholder: MacBook Pro 14-inch, M3 Pro, 18 GB
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "27.2"
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: metalrun commit and D3DMetal version
+      description: "`git rev-parse --short HEAD` and `./metalrun.sh engine status`"
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Plays well
+        - Plays with problems
+        - Doesn't start
+    validations:
+      required: true
+  - type: textarea
+    id: bench
+    attributes:
+      label: Output of ./metalrun.sh bench
+      description: "`./metalrun.sh bench --prepare`, then `./metalrun.sh run` (the game runs its benchmark, about 5 minutes, and closes), then `./metalrun.sh bench`."
+      render: text
+  - type: textarea
+    id: notes
+    attributes:
+      label: Settings and notes
+      description: The `tune` preset, the display, and anything that didn't work.

@@ -63,11 +63,15 @@ translation layer from Apple's Game Porting Toolkit, and the official Steam clie
 |---|---|---|---|
 | MacBook Air M5, 16 GB | 27.2 | External SSD over USB 3.1 (exFAT, APFS image) | GTA V Legacy 1.0.3889, Story Mode at 60 FPS (`tune balanced`), native fullscreen below the notch |
 
-Reports from other Macs are welcome: please [open an issue](../../issues/new/choose).
+This is the only Mac tested so far. D3DMetal runs on every Apple Silicon Mac, so M1 to M4 Macs are
+expected to work, but how well (and whether 8 GB of RAM is enough) is unverified. If you try it,
+please send a [compatibility report](../../issues/new?template=compatibility_report.yml) with the
+output of `metalrun bench`: it is the quickest way to fill this table.
 
 ## Requirements
 
-- A Mac with **Apple Silicon** (M1 or later). 16 GB of RAM recommended.
+- A Mac with **Apple Silicon** (M1 or later, which D3DMetal requires; so far only tested on an M5,
+  see [Tested hardware](#tested-hardware)). 16 GB of RAM recommended.
 - A macOS version supported by the Game Porting Toolkit release you download (see Apple's notes).
 - **Rosetta 2** and the **Xcode Command Line Tools**.
 - **[Homebrew](https://brew.sh)** (to install the build dependencies).
@@ -108,7 +112,7 @@ On APFS disks this is a plain folder; on exFAT/NTFS disks it is a growable APFS 
 brew tap gcenx/wine
 brew trust --cask gcenx/wine/game-porting-toolkit
 brew install --cask gcenx/wine/game-porting-toolkit   # provides the x86_64 libraries for the build
-brew install bison flex gnutls freetype mingw-w64      # build tools and headers
+brew install bison flex gnutls freetype mingw-w64 osslsigncode   # build tools, headers, signature checks
 ./metalrun.sh engine build                             # Wine from the CrossOver sources + metalrun's patches
 ./metalrun.sh engine update-d3dmetal                   # D3DMetal from YOUR Game Porting Toolkit dmg
 ./metalrun.sh engine probe                             # real DirectX 11 test on your GPU
@@ -156,17 +160,18 @@ to the front).
 
 | Command | What it does |
 |---|---|
-| `doctor [--disk PATH]` | Checks Apple Silicon, Rosetta 2, the Xcode tools, Homebrew, mingw-w64, the Game Porting Toolkit dmg and the target disk |
+| `doctor [--disk PATH]` | Checks Apple Silicon, Rosetta 2, the Xcode tools, Homebrew, mingw-w64, osslsigncode, the Game Porting Toolkit dmg and the target disk |
 | `storage create --disk PATH [--size GB]` | Sets up storage: a folder on APFS, or an APFS image on exFAT/NTFS disks |
 | `storage mount` / `unmount [--force]` / `status` | Mounts, unmounts (refuses while Wine is using it) or describes the storage |
 | `engine build [--version V] [--step STEP]` | Builds Wine from the CrossOver sources with metalrun's patches and makes it the active engine |
 | `engine update-d3dmetal [--dmg PATH]` | Installs D3DMetal from your Game Porting Toolkit dmg, verifies it with a DirectX 11 test and rolls back on failure |
 | `engine probe` / `status` / `restore` / `use KIND` | DirectX 11 test, versions, restore the original D3DMetal, switch engines |
-| `init` | Creates the Wine prefix and installs Steam from Valve's official installer (checks Valve's signature marker) |
+| `init` | Creates the Wine prefix and installs Steam from Valve's official installer, after verifying its Authenticode signature (signed by Valve Corp., timestamped, not revoked) |
 | `steam` | Opens the Steam client |
 | `run [--profile P] [--fps N] [--hud] [--perf] [--offline] [--restart]` | Launches GTA V through Steam (see the profiles below) |
 | `tune [quality\|balanced\|performance] [--mode fullscreen\|windowed] [--no-retina] [--dry-run] [--restore]` | Tunes `settings.xml`, Retina mode and fullscreen; keeps a copy of the original |
 | `perf [--minutes N]` | Summarizes FPS and stutters of a session launched with `run --perf` |
+| `bench [--prepare] [--dir PATH] [--hz N]` | Frame-time statistics of GTA V's built-in benchmark: average, 1% low, P95/P99, on-time and missed-refresh frames |
 | `status` | Read-only summary (doesn't mount anything or start Wine) |
 | `cache list` / `cache clear [EXE] [--all]` | D3DMetal's shader cache (clear it if a game stops launching) |
 | `rockstar [--undo]` | Rockstar Games Launcher fix (`run` applies it automatically) |
@@ -208,6 +213,9 @@ metalrun (Python CLI)
   Steam and the launchers keep their size.
 - **msync:** CrossOver's mach-port synchronization, about 3x faster than the default (measured
   event ping-pong: 19.5 µs -> 6.6 µs). `METALRUN_MSYNC=0` turns it off.
+- **Verified downloads:** the Wine sources and llvm-mingw are checked against pinned SHA-256 hashes,
+  and Steam's installer must carry a valid Authenticode signature from Valve (see
+  [SECURITY.md](SECURITY.md)).
 
 ### Wine patches
 
@@ -229,15 +237,34 @@ are licensed like Wine, under LGPL-2.1-or-later.
 ## Performance and image quality
 
 Measured with GTA V's built-in benchmark on a MacBook Air M5 (16 GB, 60 Hz panel), `balanced`
-graphics, 60 FPS cap, VSync on. The table shows the heaviest pass (the final flight and drive
-through the city):
+graphics, 60 FPS cap, VSync on, one run per configuration. The numbers are computed with
+`metalrun bench` from the time of every frame of the heaviest pass (the final flight and drive
+through the city, about 6,000 to 7,000 frames):
 
-| Rendering | Average FPS | Frames under 33 ms | Image |
-|---|---|---|---|
-| Without Retina mode (Wine in points) | 60.2 | 99.8% | 1280x832 doubled by macOS: jagged, pixelated text |
-| **Retina, 3D at 1/2 (`tune balanced`, default)** | **60.1** | **99.9%** | Menus, HUD and text at full resolution; 3D upscaled smoothly by the game |
-| Retina, 3D at 3/4 | 54.6 | 96.2% | Sharper 3D |
-| Retina, 3D at native resolution (`tune quality`) | 52.0 | 93.6% | Sharpest |
+| Rendering | Average FPS | 1% low | Frame time P95 / P99 | On time | Missed refresh | Image |
+|---|---|---|---|---|---|---|
+| Without Retina mode (Wine in points) | 58.7 | 16.4 | 17.3 / 18.0 ms | 99.2% | 0.32% | 1280x832 doubled by macOS: jagged, pixelated text |
+| **Retina, 3D at 1/2 (`tune balanced`, default)** | **59.8** | **38.5** | **17.3 / 18.1 ms** | **99.4%** | **0.07%** | Menus, HUD and text at full resolution; 3D upscaled smoothly by the game |
+| Retina, 3D at 3/4 | 51.0 | 15.3 | 30.9 / 44.0 ms | 59.8% | 12.0% | Sharper 3D |
+| Retina, 3D at native resolution (`tune quality`) | 48.0 | 18.8 | 34.5 / 44.6 ms | 55.4% | 21.3% | Sharpest |
+
+How to read it:
+
+- **Average FPS** is frames divided by total time. GTA's own summary averages the FPS of each frame,
+  which overstates it (60.1 instead of 59.8 for the default).
+- **1% low** is the average FPS of the slowest 1% of frames, so one long hitch weighs a lot: the run
+  without Retina mode had a single 1.9-second hitch, which explains its 16.4.
+- **On time** counts frames within 18.3 ms: one 60 Hz refresh (16.7 ms) plus 10% for timer jitter.
+  With VSync, frames that are on time measure slightly above or below 16.7 ms (the median is
+  16.65 ms), so a strict 16.7 ms cut would count about 45% of them as late. GTA's own counters don't
+  fit a 60 FPS cap either: "under 16 ms" rejects frames that are exactly on time, and "under 33 ms"
+  only shows that the game never fell to 30 FPS.
+- **Missed refresh** counts frames over 25 ms (1.5 refreshes): the previous frame was shown twice,
+  which you see as judder.
+- One run per configuration on one Mac: small differences, especially in the 1% low, can be noise.
+
+To measure your own Mac: `metalrun bench --prepare`, then `metalrun run` (the game runs its
+benchmark, about 5 minutes, and closes), then `metalrun bench`.
 
 Other defaults and why:
 
@@ -250,8 +277,8 @@ Other defaults and why:
 | Anti-aliasing | FXAA | MSAA is expensive in GTA's deferred renderer |
 | Anisotropic filtering | 16x | Nearly free on Apple GPUs |
 
-`tune quality` and `tune performance` trade image quality and FPS in either direction. Measure your
-own sessions with `run --perf` and `perf`.
+`tune quality` and `tune performance` trade image quality and FPS in either direction. During normal
+play, `run --perf` and `perf` summarize a real session.
 
 ## Troubleshooting
 

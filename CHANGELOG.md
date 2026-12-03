@@ -14,3 +14,7 @@ First public version.
   Steam's crash reporter stealing focus, and the game hanging when you quit (a Steam assertion on
   macOS plus a crash in Wine's dbghelp).
 - Plain-text CLI output: `[ ok ]`, `[warn]`, `[FAIL]`, `Error:` and `Warning:` instead of emojis.
+- `bench`: frame-time statistics of GTA V's built-in benchmark (average FPS, 1% low, P95/P99,
+  on-time and missed-refresh frames). The README's benchmark table uses it.
+- Verified downloads: pinned SHA-256 for the CrossOver sources and llvm-mingw, and Authenticode
+  verification of Steam's installer with osslsigncode (signer must be Valve Corp.).

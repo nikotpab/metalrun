@@ -26,6 +26,10 @@ Open an [issue](../../issues/new/choose) and include:
 Before attaching logs or screenshots, remove personal information (your macOS user name in paths,
 your Steam or Rockstar account names, IP addresses).
 
+If metalrun runs (or doesn't) on a Mac other than the ones in the README's tested hardware table,
+please send a [compatibility report](../../issues/new?template=compatibility_report.yml) with the
+output of `./metalrun.sh bench`.
+
 ## Development setup
 
 - Python 3.9 or later, **standard library only** (metalrun must run with the `python3` that ships
